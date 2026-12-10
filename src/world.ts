@@ -375,7 +375,12 @@ export class World {
       if (entry.egg || entry.expecting) mesh(object, smooth, entry.egg ? '#e5d9bb' : '#a9b88c', [0.32, entry.egg ? 0.46 : 0.18, 0.32], [0, entry.egg ? 0.46 : 0.18, 0]);
       if (entry.baby) object.scale.multiplyScalar(0.5);
       const positions = [[-4, 1], [1, -3], [6, 0], [-7, -4], [6, 6], [-6, 7]];
-      const [x, z] = i < 6 ? positions[i] : [Math.cos(i * 2.4) * 10, Math.sin(i * 2.4) * 9];
+      let [x, z] = i < 6 ? positions[i] : [Math.cos(i * 2.4) * 10, Math.sin(i * 2.4) * 9];
+      const nest = state.area === 'grove' && (entry.egg || entry.baby || entry.expecting) ? state.decorations.find(d => d.id === 'nest') : null;
+      if (nest) {
+        x = (nest.x - 2) * 2.5 + Math.sin(i * 2.4) * 0.35;
+        z = (nest.z - 2) * 2.5 - 2 + Math.cos(i * 2.4) * 0.35;
+      }
       const base = new THREE.Vector3(x, groundHeight(x, z), z);
       object.position.copy(base);
       object.rotation.y = Math.sin(i * 2.4) * 0.8;
