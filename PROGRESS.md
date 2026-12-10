@@ -10,12 +10,12 @@ tuning are original implementation choices, not claims about missing text.
 ## Build order
 
 - [x] Establish project and every automated check before gameplay code.
-- [ ] M1 — procedural 3D foundation, movement, camera, forage, feeding, hearts.
-- [ ] M2 — wheel, play, friendship milestones, daily requests, Journal, Wildex.
-- [ ] M3 — areas, eras, Time Stone, ancient wildlife, swimming and underwater.
-- [ ] M4 — Grove decoration, Kindred, riding, lifecycle, rare wildlife.
-- [ ] M5 — time, weather, seasons, photo, audio, persistence, Gathering, tuning.
-- [ ] Full automated suite and direct screenshot review.
+- [x] M1 — procedural 3D foundation, movement, camera, forage, feeding, hearts.
+- [x] M2 — wheel, play, friendship milestones, daily requests, Journal, Wildex.
+- [x] M3 — areas, eras, Time Stone, ancient wildlife, swimming and underwater.
+- [x] M4 — Grove decoration, Kindred, riding, lifecycle, rare wildlife.
+- [x] M5 — time, weather, seasons, photo, audio, persistence, Gathering, tuning.
+- [x] Full automated suite and direct screenshot review.
 
 ## Verification contract
 
@@ -26,15 +26,19 @@ and a real 15-second Medium-quality full-Grove/rain FPS measurement (minimum 30)
 It also verifies that production bundles exclude the dev-only test hooks.
 Browser console errors fail the run. Reports go to `test-results/`.
 
-The test contract and all checks were written before any gameplay modules.
-No gameplay implementation exists at this checkpoint; the tests are
-intentionally red until implemented. Full-suite milestone acceptance is
-cumulative, with no skipped checks or reduced thresholds.
+The test contract and all check categories were committed before any gameplay
+modules (`a134c49`). Tests were initially red until the game was implemented.
+Full-suite milestone acceptance is cumulative, with no skipped checks or
+reduced thresholds. Additional checks were added as features were reviewed.
 
 ## Known Issues
 
-- Physical GPU availability on the remote host is not yet established. Record
-  the actual Chromium renderer, not an assumed hardware configuration.
+- The remote host has no physical GPU. Headed Chromium uses its GPU process with
+  ANGLE/Mesa llvmpipe (OpenGL 4.5 / WebGL 2). The unchanged 30 FPS requirement
+  passes on this software graphics backend; physical-GPU hardware was not
+  available for a separate measurement.
+- Vite reports a non-fatal bundle-size warning: approximately 149 kB gzipped
+  including the 3D engine. No external runtime assets are downloaded.
 
 ## Iteration log
 
@@ -59,3 +63,67 @@ cumulative, with no skipped checks or reduced thresholds.
   prompted a real-image photo viewfinder and additional evidence for nesting,
   hatchlings, riding, moonlight, snow, mist, edge-path travel and season cycles.
   Re-run the entire suite before final acceptance; no checks are removed.
+- Expanded full-suite pass at implementation commit `03616e9`: 14 systems tests,
+  both browser tests, 40 screenshots, a 180.303-second soak with 138 moves,
+  and 34.78 FPS (522 actual frames / 15.01 seconds). Busiest scene: 12 animals,
+  rain, Medium, 23 draw calls and 34,248 triangles. No console errors.
+- Re-opened all final screenshot contact sheets. The photo viewfinder is now
+  correct. One last lifecycle staging improvement places eggs, cradles and
+  hatchlings inside the decorated nest instead of a generic wildlife slot.
+  Final acceptance remains pending the complete re-run for that change.
+
+## Final summary — all five milestones accepted
+
+Final implementation: `862a621f1525c663d48749fcac302d383f4b4109`.
+The complete `npm run check` passed against this code. All five milestones are
+accepted together against that complete, cumulative suite; no partial milestone
+suite was substituted.
+
+### Features built
+
+- M1: lit, procedural low-poly landscapes, sky and atmospheric fog; animated
+  wisp, third-person orbit camera, movement, sneaking, forage with persistent
+  daily regrowth, six initial wildlife species, food reactions and ten hearts.
+- M2: radial interaction shortcuts and detailed action panel, firefly chase
+  and echo-song memory games, five bond levels, three daily wishes with
+  rewards and midnight refresh, Request Journal and complete Wildex.
+- M3: Dewdrop Meadow, Lanternwood, Sunstone Ridge, Opal Tide, the Sunken Garden
+  and Home Grove; walkable edge paths and Atlas; Time Stone travel through
+  Rootwild, Evergreen and Starbloom; 46 species across 14 tested body plans,
+  ancient giants, rare and legendary unlocks, coastal swimming and a reef.
+- M4: Kindred move-in, a 12-resident cap, five decoration types and a 25-patch
+  placement grid, removal, riding/dismounting, nests, eggs and mammal arrivals
+  after two dawns, baby growth after three, and return-to-the-wild controls.
+- M5: day/night lighting, four weather states, four seven-day seasons, rest,
+  scene photo preview/capture/download, a 24-memory journal, generated audio,
+  volume and motion/quality settings, validated save/load, autosave, portable
+  trail import/export and the Grand Gathering. Instancing, mesh batching,
+  distant foliage LOD, shared resources and disposal keep rendering bounded.
+
+### Final automated evidence
+
+| Check | Result |
+|---|---|
+| Strict TypeScript and production build | Passed |
+| Vitest | 14 tests passed |
+| Content | 46 unique species; all body plans construct finite 3D geometry; food/request schema and forbidden-vocabulary checks pass |
+| Headless simulation | 60 days; fresh daily requests, births/hatching/growth, finite state, bounded hearts and Grove capacity, save round-trips |
+| Balance | Common Kindred: 4 days; legendary Kindred: 20 days |
+| Browser bot | Both tests pass; complete M1–M5 journey and ordinary-play hook exclusion |
+| Visual checks | 40 screenshots; every area × era, every panel, both games, nesting/hatching, riding, night/weather, full Grove; no missing canvas or blank/uniform frames |
+| Direct visual review | Opened all screen contact sheets and the final full-size nesting, hatchling and full-Grove images; corrected issues before acceptance |
+| Soak | 180.355 real seconds, 139 seeded-random movement steps across all six areas and three eras; no stuck movement or console errors |
+| Memory | First/last ten-sample heap medians: 39.63 / 45.06 MB; bounded and not steadily increasing |
+| Performance | 35.60 average FPS; 534 real frames / 15.002 seconds; headed Chromium, Medium, 12 residents and rain |
+| Render resources | 23 draw calls; 34,248 triangles; 20 geometries; zero texture downloads |
+| Production isolation | Dev-only test module excluded from built bundles |
+
+Artifacts are in `test-results/check.json`, `test-results/performance.json`,
+`test-results/screenshots/`, and Playwright's HTML report. Reports are generated
+artifacts, intentionally excluded from Git. The source, lockfile, harness,
+supplied specification and this evidence record are committed.
+
+No known blocking gameplay or test failures remain. Environment and bundle-size
+limitations are recorded above. No manual user testing is required.
+
+Play with **`npm start`**.
