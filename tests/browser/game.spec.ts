@@ -13,6 +13,7 @@ async function state(page: Page): Promise<State> {
 async function screenshot(page: Page, name: string) {
   await expect(page.locator('canvas#world')).toBeVisible();
   await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__wildtime!.getRenderStats().animals), `${name}: wildlife exists in the scene`).toBeGreaterThan(0);
   const path = `test-results/screenshots/${name}.png`;
   const image = PNG.sync.read(await page.screenshot({ path }));
   const colors = new Set<number>();
@@ -57,6 +58,11 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
   await page.keyboard.up('Shift');
   const sneaked = (await state(page)).player;
   expect(Math.hypot(sneaked.x - moved.x, sneaked.z - moved.z)).toBeLessThan(2);
+  expect(Math.hypot(sneaked.x - moved.x, sneaked.z - moved.z)).toBeGreaterThan(0.1);
+  await page.keyboard.down('w');
+  try {
+    await page.waitForFunction(() => window.__wildtime!.getState().area === 'forest', undefined, { timeout: 15_000 });
+  } finally { await page.keyboard.up('w'); }
   await page.evaluate(() => window.__wildtime!.teleport('meadow', 'present'));
   await page.getByRole('button', { name: /Gather nearby/ }).click();
   expect((await state(page)).stats.foraged).toBeGreaterThan(0);
@@ -67,6 +73,7 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
   for (const [food, reaction] of [[rabbit.favorite, 'favorite'], [rabbit.likes[0], 'liked'], [disliked.id, 'disliked']]) {
     await page.evaluate(id => window.__wildtime!.giveItem(id, 3), food);
     await page.getByRole('button', { name: 'Offer a treat', exact: true }).click();
+    if (reaction === 'favorite') await screenshot(page, '01-treat-satchel');
     await page.getByTestId(`feed-${food}`).click();
     await expect(page.getByTestId('toast')).toContainText(reaction);
     await page.evaluate(() => window.__wildtime!.advanceTime({ days: 1 }));
@@ -111,14 +118,23 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
   const bird = ANIMALS.find(a => a.egg && a.rarity === 'common')!;
   await page.evaluate(id => { window.__wildtime!.setHearts(id, 10); window.__wildtime!.teleport('meadow', 'present'); }, bird.id);
   await page.getByRole('button', { name: `Meet ${bird.name}`, exact: true }).click();
+  await page.getByRole('button', { name: 'Play together', exact: true }).click();
+  await page.getByRole('button', { name: 'Echo song', exact: true }).click();
+  const notes = (await page.getByTestId('echo-pattern').innerText()).split(' · ');
+  await screenshot(page, '02-echo-song');
+  await page.getByRole('button', { name: 'Remember the melody', exact: true }).click();
+  for (const note of notes) await page.getByRole('button', { name: `Play ${note} note`, exact: true }).click();
+  expect((await state(page)).stats.gamesPlayed).toBe(2);
   await page.getByRole('button', { name: 'Invite to Grove', exact: true }).click();
   await page.getByRole('button', { name: 'Back to wandering', exact: true }).click();
   await page.evaluate(() => window.__wildtime!.teleport('grove', 'present'));
   await page.getByRole('button', { name: `Meet ${bird.name}`, exact: true }).click();
   await page.getByRole('button', { name: 'Start a family', exact: true }).click();
   expect((await state(page)).grove.some(a => a.stage === 'egg')).toBe(true);
+  await screenshot(page, '06-nesting');
   await page.evaluate(() => window.__wildtime!.advanceTime({ days: 2 }));
   expect((await state(page)).grove.some(a => a.stage === 'baby')).toBe(true);
+  await screenshot(page, '06-hatchling');
   await page.evaluate(() => window.__wildtime!.advanceTime({ days: 3 }));
   expect((await state(page)).grove.some(a => a.generation > 0 && a.stage === 'adult')).toBe(true);
   await page.getByRole('button', { name: 'Back to wandering', exact: true }).click();
@@ -132,6 +148,7 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
   await page.getByRole('button', { name: `Meet ${rideable.name}`, exact: true }).click();
   await page.getByRole('button', { name: 'Ride together', exact: true }).click();
   expect((await state(page)).riding).toBe(rideable.id);
+  await screenshot(page, '06-riding');
   await page.keyboard.down('w');
   await page.waitForTimeout(300);
   await page.keyboard.up('w');
@@ -145,6 +162,7 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
       await page.evaluate(({ area, era }) => window.__wildtime!.teleport(area, era), { area: area.id, era: era.id });
       await screenshot(page, `area-${area.id}-${era.id}`);
       expect((await state(page)).area).toBe(area.id);
+      if (area.id === 'underwater') expect((await state(page)).swimming).toBe(true);
     }
   }
   await page.evaluate(ids => ids.forEach(id => window.__wildtime!.setHearts(id, 10)), ANIMALS.slice(0, 5).map(a => a.id));
@@ -179,23 +197,39 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
   expect(after.day).toBe(before.day);
   await page.evaluate(() => window.__wildtime!.teleport('grove', 'present'));
   await page.getByRole('button', { name: 'Grand Gathering', exact: true }).click();
+  await page.getByRole('button', { name: 'Light the Gathering', exact: true }).click();
   await screenshot(page, '12-grand-gathering');
   expect((await state(page)).gathering).toBe(true);
   await page.getByRole('button', { name: 'Close panel', exact: true }).click();
+
+  await page.evaluate(() => {
+    const hooks = window.__wildtime!;
+    const state = hooks.getState();
+    hooks.advanceTime({ hours: (23 - state.hour + 24) % 24 });
+    hooks.setWeather('clear');
+  });
+  await screenshot(page, '14-moonlit');
+  expect((await state(page)).hour).toBeGreaterThanOrEqual(23);
+  await page.evaluate(() => window.__wildtime!.setWeather('snow'));
+  await screenshot(page, '15-snow');
+  await page.evaluate(() => window.__wildtime!.setWeather('mist'));
+  await screenshot(page, '16-mist');
 
   // Real wall-clock soak: vary direction, area, era and weather with no synthetic frames.
   const soakStart = Date.now();
   const memory: number[] = [];
   let step = 0;
+  let seed = 0x5eed;
+  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 0x100000000; };
   while (Date.now() - soakStart < 180_000) {
     const area = AREAS[step % AREAS.length];
     const era = ERAS[step % ERAS.length];
     await page.evaluate(({ area, era, weather }) => {
       window.__wildtime!.teleport(area, era);
       window.__wildtime!.setWeather(weather);
-    }, { area: area.id, era: era.id, weather: step % 2 ? 'rain' : 'clear' });
+    }, { area: area.id, era: era.id, weather: step % 2 ? 'rain' as const : 'clear' as const });
     const initial = (await state(page)).player;
-    const key = ['w', 'a', 's', 'd'][Math.floor(step * 1.618) % 4];
+    const key = ['w', 'a', 's', 'd'][Math.floor(random() * 4)];
     await page.keyboard.down(key);
     await page.waitForTimeout(1200);
     await page.keyboard.up(key);
@@ -205,11 +239,13 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
     if (heap) memory.push(heap);
     step++;
   }
+  expect(memory.length, 'Chromium heap memory samples are available').toBeGreaterThan(10);
   if (memory.length > 10) {
     const median = (a: number[]) => [...a].sort((a, b) => a - b)[Math.floor(a.length / 2)];
     expect(median(memory.slice(-10)) - median(memory.slice(0, 10)), 'bounded retained memory growth').toBeLessThan(35_000_000);
     expect(memory.slice(-5).every((v, i, a) => i === 0 || v > a[i - 1] + 1_000_000), 'not steadily leaking').toBe(false);
   }
+  const soakSeconds = (Date.now() - soakStart) / 1000;
   expect(errors).toEqual([]);
 
   // Fill the Grove through the same simulation operations used by interaction controls.
@@ -247,10 +283,10 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
       exposedFPS: window.__wildtime!.fps,
     };
   });
-  writeFileSync('test-results/performance.json', JSON.stringify({ ...performanceResult, soakSeconds: (Date.now() - soakStart) / 1000, soakSteps: step, heapSamples: memory, screenshots: shots }, null, 2));
+  await screenshot(page, '13-full-grove-rain');
+  writeFileSync('test-results/performance.json', JSON.stringify({ ...performanceResult, soakSeconds, soakSteps: step, heapSamples: memory, renderStats: await page.evaluate(() => window.__wildtime!.getRenderStats()), screenshots: shots }, null, 2));
   expect(performanceResult.fps, `Medium, full Grove + rain: ${performanceResult.renderer}`).toBeGreaterThanOrEqual(30);
   expect(performanceResult.exposedFPS).toBeGreaterThan(0);
-  await screenshot(page, '13-full-grove-rain');
   expect(errors).toEqual([]);
 });
 

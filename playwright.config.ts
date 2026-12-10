@@ -14,7 +14,7 @@ export default defineConfig({
     launchOptions: {
       args: ['--no-sandbox', '--enable-webgl', '--ignore-gpu-blocklist'],
     },
-    trace: 'retain-on-failure',
+    trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true, sources: true },
     screenshot: 'only-on-failure',
   },
   webServer: {

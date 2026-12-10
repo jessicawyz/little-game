@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMALS, AREAS, BODY_PLANS, ERAS, FOODS, REQUESTS, validateContent } from '../src/content';
+import { buildAnimal } from '../src/world';
+import { Box3, Mesh, Vector3 } from 'three';
 import {
   addHearts, advanceTime, canBreed, completeRequest, createState, decorate,
   discover, feed, foodReaction, generateRequests, growBabies, hatchEgg,
   inviteToGrove, isUnlocked, loadGame, play, saveGame, simulateDay,
-  startFamily, type State, GROVE_CAP,
+  startFamily, season, type State, GROVE_CAP,
 } from '../src/simulation';
 
 describe('content contract', () => {
@@ -22,6 +24,25 @@ describe('content contract', () => {
     const invalid = structuredClone(ANIMALS);
     Object.assign(invalid[0], { name: 'human village', body: 'missing', favorite: 'missing', rarity: 'invalid' });
     expect(validateContent(invalid).length).toBeGreaterThanOrEqual(4);
+  });
+  it('constructs finite, nonempty 3D geometry for every species and body plan', () => {
+    for (const animal of ANIMALS) {
+      const object = buildAnimal(animal);
+      object.updateMatrixWorld(true);
+      const size = new Box3().setFromObject(object).getSize(new Vector3());
+      expect(size.x, animal.id).toBeGreaterThan(0.1);
+      expect(size.y, animal.id).toBeGreaterThan(0.1);
+      expect(size.z, animal.id).toBeGreaterThan(0.1);
+      expect([size.x, size.y, size.z].every(Number.isFinite), animal.id).toBe(true);
+      let triangles = 0;
+      object.traverse(child => {
+        if (child instanceof Mesh) {
+          triangles += child.geometry.getAttribute('position').count / 3;
+          if (child.geometry.userData.disposable) child.geometry.dispose();
+        }
+      });
+      expect(triangles, animal.id).toBeGreaterThan(100);
+    }
   });
 });
 
@@ -71,6 +92,24 @@ describe('daily requests', () => {
     state.inventory = {};
     expect(completeRequest(state, state.requests[0].id).ok).toBe(false);
     expect(completeRequest(state, 'missing').ok).toBe(false);
+  });
+});
+
+describe('time, weather and seasons', () => {
+  it('crosses midnight precisely, cycles all seasons, and produces winter snow', () => {
+    const state = createState();
+    state.hour = 23;
+    advanceTime(state, 1);
+    expect([state.day, state.hour]).toEqual([2, 0]);
+    advanceTime(state, 24 * 6);
+    expect(season(state.day)).toBe('Summer');
+    expect(state.weather).toBe('rain');
+    advanceTime(state, 24 * 7);
+    expect(season(state.day)).toBe('Autumn');
+    advanceTime(state, 24 * 9);
+    expect([state.day, season(state.day), state.weather]).toEqual([24, 'Winter', 'snow']);
+    advanceTime(state, 24 * 5);
+    expect(season(state.day)).toBe('Spring');
   });
 });
 
