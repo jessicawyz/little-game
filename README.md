@@ -65,6 +65,16 @@ lockfile, runs systems/content tests, checks TypeScript, builds with
 `npm run build:pages`, and verifies that developer hooks are absent. Only `dist/`
 is uploaded; no development server is exposed.
 
+After deployment, the workflow opens the actual public URL in Chromium. It
+checks that the bundled assets load without errors, the 3D world renders, and
+movement, foraging, panels, travel and save/reload work. The workflow retains
+screenshots under its `public-site-verification` artifact.
+
+Do not use the default **Deploy from a branch** / Jekyll workflow for this
+repository: it publishes unbuilt source instead of Vite's `dist/` output, leaving
+references such as `/src/main.ts` that cannot load on Pages. Select **GitHub
+Actions** as the Pages source, then run **Deploy Wildtime to GitHub Pages**.
+
 The Pages build uses `/little-game/` for all assets. Local development and
 ordinary builds still use `/`. `npm run check` also tests the Pages production
 build in headed Chromium: assets, entry, movement, forage, panels, save/reload,

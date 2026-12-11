@@ -39,6 +39,8 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     permissions:
       pages: write
       id-token: write
@@ -51,3 +53,29 @@ jobs:
       - name: Deploy static site
         id: deployment
         uses: actions/deploy-pages@v4
+
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    env:
+      WILDTIME_PAGES_URL: ${{ needs.deploy.outputs.page_url }}
+    steps:
+      - name: Check out verification tests
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --include=dev
+      - name: Install Chromium and browser dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Verify the public game
+        run: xvfb-run -a npx playwright test --config playwright.pages.config.ts
+      - name: Upload public-site verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-site-verification
+          path: test-results/

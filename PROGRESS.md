@@ -165,3 +165,26 @@ Play with **`npm start`**.
   Pages** workflow from Actions, or request a retry here after enabling Pages.
 - Public-site browser verification is blocked until that setup is complete.
   No public deployment or successful public URL verification is claimed.
+
+### Published-site 404 diagnosis and recovery
+
+- Pages was subsequently enabled, but the default dynamic Jekyll run
+  `48692513970` deployed the repository root instead of the Vite artifact.
+  Downloaded its actual `github-pages` artifact and inspected `index.html`:
+  it still referenced `/src/main.ts` and `/wisp.svg`, explaining the missing
+  resources and unplayable site. No gameplay or Vite-base defect was found.
+- Dispatched the existing **Deploy Wildtime to GitHub Pages** workflow.
+  Run `48692976669` passed build, tests, upload and deployment on
+  `4596e18210db3e99d4d8acd21cdb1f3a6bf1e253`. Pages now reports a built site
+  with `build_type=workflow`.
+- This remote host cannot resolve `jessicawyz.github.io`; the browser and HTTP
+  client both fail before obtaining an HTTP response. Rather than claim live
+  verification from a local preview, added a post-deployment GitHub-runner
+  Chromium check against the actual deployment URL.
+- That verification reuses the production smoke test, disables its local
+  preview server when a deployed URL is supplied, checks bundled asset paths,
+  resource/console failures, actual rendered canvas pixels, movement, forage,
+  panels, save/reload and travel, then retains a screenshot artifact.
+  An empty deployed-URL variable fails explicitly instead of using localhost.
+- Local Pages production build, hook exclusion and enhanced smoke test pass.
+  Public-runner verification and final full-suite re-run remain pending.

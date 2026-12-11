@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import { PNG } from 'pngjs';
 
 test('Pages production build loads every asset and supports a saved adventure without developer hooks', async ({ page }) => {
   const errors: string[] = [];
@@ -42,7 +43,18 @@ test('Pages production build loads every asset and supports a saved adventure wi
   await expect(page.getByTestId('area-name')).toHaveText('Opal Tide');
   await expect(page.getByRole('button', { name: 'Meet Opal Seal', exact: true })).toBeVisible();
   mkdirSync('test-results/screenshots', { recursive: true });
-  await page.screenshot({ path: 'test-results/screenshots/pages-production.png' });
+  const image = PNG.sync.read(await page.screenshot({ path: 'test-results/screenshots/pages-production.png' }));
+  const colors = new Set<number>();
+  for (let i = 0; i < image.data.length; i += 32) {
+    colors.add((image.data[i] << 16) | (image.data[i + 1] << 8) | image.data[i + 2]);
+  }
+  expect(colors.size, 'production screenshot is not blank or uniform').toBeGreaterThan(100);
+  const scene = PNG.sync.read(await page.locator('#world').screenshot());
+  const sceneColors = new Set<number>();
+  for (let i = 0; i < scene.data.length; i += 32) {
+    sceneColors.add((scene.data[i] << 16) | (scene.data[i + 1] << 8) | scene.data[i + 2]);
+  }
+  expect(sceneColors.size, 'production WebGL canvas contains the rendered world').toBeGreaterThan(100);
   expect(errors).toEqual([]);
   expect(failures).toEqual([]);
   expect(await page.evaluate(() => '__wildtime' in window)).toBe(false);
