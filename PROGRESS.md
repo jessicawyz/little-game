@@ -152,5 +152,16 @@ Play with **`npm start`**.
   integration Pages-administration permission. No credentials or permission
   restrictions were bypassed.
 - Expected URL after successful setup: `https://jessicawyz.github.io/little-game/`.
-  This URL is not yet verified live. Workflow publication and final deployment
-  checks are still in progress.
+  This URL is not yet live.
+- Deployment changes were committed and pushed to `origin/main` at `6274978`.
+  The published Actions run
+  `https://github.com/jessicawyz/little-game/actions/runs/48692319412`
+  passed dependency installation, 14 tests, production build, hook exclusion
+  and artifact upload. Deployment failed at Configure GitHub Pages because the
+  repository has no Pages site (404). This confirms the remaining blocker is
+  account-owner Pages setup, not the game or asset build.
+- Required owner action: open repository Settings → Pages → Build and deployment
+  → Source, select **GitHub Actions**. Then run the **Deploy Wildtime to GitHub
+  Pages** workflow from Actions, or request a retry here after enabling Pages.
+- Public-site browser verification is blocked until that setup is complete.
+  No public deployment or successful public URL verification is claimed.
