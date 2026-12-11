@@ -188,3 +188,10 @@ Play with **`npm start`**.
   An empty deployed-URL variable fails explicitly instead of using localhost.
 - Local Pages production build, hook exclusion and enhanced smoke test pass.
   Public-runner verification and final full-suite re-run remain pending.
+- Full local `npm run check` passed with the enhanced deployment test.
+  Public run `48693985617` then loaded the actual compiled game and assets,
+  but exposed a fixed-delay test race: the first movement key was released
+  after 600 ms before a slow headed runner produced a movement frame.
+  Retained the movement assertion and replaced the fixed delay with a bounded
+  poll of a real Save-button checkpoint while holding the movement key.
+  This still fails if the player does not move; no developer hooks are used.

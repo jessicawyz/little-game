@@ -21,9 +21,18 @@ test('Pages production build loads every asset and supports a saved adventure wi
   const favicon = await page.request.get('/little-game/wisp.svg');
   expect(favicon.ok()).toBe(true);
   expect(favicon.headers()['content-type']).toContain('image/svg+xml');
+  expect(errors).toEqual([]);
+  expect(failures).toEqual([]);
+  await page.bringToFront();
   await page.keyboard.down('w');
-  await page.waitForTimeout(600);
-  await page.keyboard.up('w');
+  try {
+    await expect.poll(async () => {
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      return page.evaluate(() => JSON.parse(localStorage.getItem('wildtime-save-v1')!).player.z as number);
+    }, { message: 'real keyboard movement changes the saved player position', timeout: 15_000 }).toBeLessThan(5);
+  } finally {
+    await page.keyboard.up('w');
+  }
   await page.getByRole('button', { name: /Gather nearby/ }).click();
   await expect(page.getByTestId('toast')).toContainText('Gathered');
   await page.getByRole('button', { name: 'Wildex', exact: true }).click();
