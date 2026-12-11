@@ -6,10 +6,9 @@ Kindred companions. No external models, textures, fonts or audio downloads.
 
 ## Play
 
-The GitHub Pages deployment target is
-[Wildtime online](https://jessicawyz.github.io/little-game/).
-Once deployment succeeds, no installation is needed: open the link in a desktop
-browser with WebGL 2 support.
+Play [Wildtime online](https://jessicawyz.github.io/little-game/).
+No installation is needed: open the link in a desktop browser with WebGL 2
+support.
 
 To run a local copy instead:
 

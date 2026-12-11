@@ -195,3 +195,22 @@ Play with **`npm start`**.
   Retained the movement assertion and replaced the fixed delay with a bounded
   poll of a real Save-button checkpoint while holding the movement key.
   This still fails if the player does not move; no developer hooks are used.
+- Recovery complete: run
+  `https://github.com/jessicawyz/little-game/actions/runs/48694357333`
+  passed all three jobs (**build**, **deploy**, **verify**) on
+  `9b3126b88d87cd5b5f4ba3c10b4c8e9b6caab456`.
+- The verification job used
+  `WILDTIME_PAGES_URL=https://jessicawyz.github.io/little-game/`, not a local
+  preview. Chromium loaded all required resources without console/request
+  errors, entered the meadow, moved via the keyboard, gathered treats, opened
+  the Wildex, saved/restored the exact trail, and traveled to Opal Tide.
+  Production developer hooks remained absent and both screenshot and WebGL
+  canvas pixel-variation assertions passed.
+- Downloaded and opened the successful `public-site-verification` artifact's
+  screenshot: the live Opal Tide scene, wildlife, wisp and HUD render correctly.
+- Final local full `npm run check` also passed: 14 systems tests, full bot,
+  180.789-second soak with 139 moves, 35.05 FPS, hook exclusion and enhanced
+  production smoke test. No gameplay changes were required for this recovery.
+- Public play URL, now verified:
+  **https://jessicawyz.github.io/little-game/**.
+  The earlier setup and live-verification blockers in this log are resolved.
