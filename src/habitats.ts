@@ -1,4 +1,5 @@
 import { AREAS, type EraId } from './content';
+import { FOSSIL_CHAPTERS } from './fauna-catalog';
 
 export interface Point { x: number; z: number; }
 type Location = { area: string; era: EraId };
@@ -6,15 +7,16 @@ type Location = { area: string; era: EraId };
 export const isIceAge = ({ area, era }: Location) => area === 'mountains' && era === 'past';
 export const regionLimit = (location: Location) => isIceAge(location) ? 44 : 26;
 export const ICE_WATER = { x: -10, z: -19, radius: 6.5, height: -0.42 };
+export const COAST_WATER = { x: -18, z: -8, radius: 21, height: 0.075 };
 export const ICE_SHORE = { x: -7, z: -13 };
 export const ICE_HOLLOW = { x: 16, z: -12 };
 
 export function regionInfo(location: Location) {
   const area = AREAS.find(a => a.id === location.area)!;
   return isIceAge(location) ? {
-    ...area, name: 'Mammoth Valley', short: 'Mammoth Valley', subtitle: 'Ice Age · Follow fresh tracks to the meltwater.',
+    ...area, name: 'Mammoth Valley', short: 'Mammoth Valley', subtitle: 'Ice Age Eurasia · Follow fresh tracks to the meltwater.',
     color: '#b9c4c8', sky: '#c4dbe5',
-  } : area;
+  } : location.era === 'past' ? { ...area, subtitle: `${FOSSIL_CHAPTERS[area.id]} · ${area.subtitle}` } : area;
 }
 
 export function groundHeight(location: Location, x: number, z: number) {
@@ -23,7 +25,7 @@ export function groundHeight(location: Location, x: number, z: number) {
   if (isIceAge(location)) return wave * 0.46 - hill(ICE_WATER.x, ICE_WATER.z, 6.8) * 2.65
     + hill(-19, -31, 8) * 5.5 + hill(28, -21, 12) * 4 + hill(26, 18, 10) * 3.4;
   if (location.area === 'grove') return wave * 0.22;
-  if (location.area === 'coast') return wave * 0.25 + 0.07 * (Math.hypot(x + 18, z + 8) - 21);
+  if (location.area === 'coast') return wave * 0.25 + 0.07 * (Math.hypot(x - COAST_WATER.x, z - COAST_WATER.z) - COAST_WATER.radius);
   if (location.area === 'underwater') return wave * 0.7 - hill(-11, -9, 11) * 2;
   if (location.era === 'future') return wave * 0.46 + hill(-14, -10, 8) * 2.3 + hill(11, -13, 6) * 1.65;
   if (location.era === 'past') return wave * 0.62 - hill(-10, -10, 6) * 1.1 + hill(11, -16, 8) * 1.7;
@@ -33,7 +35,8 @@ export function groundHeight(location: Location, x: number, z: number) {
 
 export function isSwimming(location: Location, { x, z }: Point) {
   if (isIceAge(location)) return Math.hypot(x - ICE_WATER.x, z - ICE_WATER.z) < ICE_WATER.radius;
-  return location.area === 'underwater' || (location.area === 'coast' && Math.hypot(x + 18, z + 8) < 21);
+  return location.area === 'underwater' || (location.area === 'coast' &&
+    Math.hypot(x - COAST_WATER.x, z - COAST_WATER.z) < COAST_WATER.radius);
 }
 
 export interface Landmark extends Point { id: string; name: string; note: string; }

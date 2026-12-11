@@ -2,7 +2,9 @@ import './style.css';
 import { ANIMALS, AREAS, DECORATIONS, ERAS, FOODS, type Species } from './content';
 import { advanceTime, bondName, completeRequest, createState, DAY_SECONDS, decorate, discover, feed, foodReaction, gather, GROVE_CAP, inviteToGrove, isUnlocked, loadGame, play, recordObservation, saveGame, season, startFamily, travel, type Result, type State } from './simulation';
 import { iceExit, isIceAge, landmarksIn, regionInfo } from './habitats';
+import { FOSSIL_CHAPTERS } from './fauna-catalog';
 import { ACTIVITY_LABELS } from './wildlife';
+import { fieldPattern, gameFor } from './field-games';
 import { World } from './world';
 import { WildAudio } from './audio';
 import { Raycaster, Vector2, Vector3 } from 'three';
@@ -17,7 +19,8 @@ let state = createState();
 let started = false, panel: Panel = '', selected = '', feeding = false, playing = false, playCount = 0;
 let decoration = 'nest', wildexFilter = 'all', toastTimer = 0, lastHUD = '', lastAutoSave = 0;
 let lastNearby: string | undefined, nextCall = 0;
-let playMode: 'fireflies' | 'echo' = 'fireflies', echoReady = false, echoDay = 1;
+let playMode: 'field' | 'fireflies' | 'echo' = 'field', echoReady = false, echoDay = 1;
+let fieldReady = false, fieldSignal = 0, fieldDay = 1;
 const noteNames = ['Amber', 'Fern', 'Lilac'];
 const echoPattern = () => [echoDay % 3, (echoDay + 2) % 3, (echoDay + 1) % 3];
 let photoPreview = '';
@@ -93,6 +96,7 @@ function render() {
   const area = areaInfo();
   const previousCard = ui.querySelector<HTMLElement>('.animal-panel');
   const focusedChip = ui.querySelector<HTMLButtonElement>('.animal-chip:focus-visible')?.dataset.value;
+  const focusedGame = previousCard?.querySelector<HTMLButtonElement>('[data-action^="field-"]:focus-visible')?.dataset;
   const population = state.grove.length;
   ui.classList.toggle('inspecting-animal', !!selected);
   ui.innerHTML = `
@@ -110,7 +114,14 @@ function render() {
   refreshFieldHUD();
   if (previousCard?.dataset.animal === selected) {
     const card = ui.querySelector<HTMLElement>('.animal-panel');
-    if (card) card.scrollTop = previousCard.scrollTop;
+    if (card) {
+      card.scrollTop = previousCard.scrollTop;
+      if (focusedGame?.action) {
+        const control = focusedGame.value ? `[data-value="${CSS.escape(focusedGame.value)}"]` : '';
+        const action = `[data-action="${CSS.escape(focusedGame.action)}"]`;
+        (card.querySelector<HTMLButtonElement>(action + control) ?? card.querySelector<HTMLButtonElement>(action))?.focus({ preventScroll: true });
+      }
+    }
   }
   if (focusedChip) ui.querySelector<HTMLElement>(`.animal-chip[data-value="${CSS.escape(focusedChip)}"]`)?.focus();
   if (panel === 'photo' && photoPreview) {
@@ -120,7 +131,23 @@ function render() {
 }
 
 function animalGlyph(a: Species) {
-  return ({ rabbit: '♧', fox: '◇', deer: '⋎', bird: '⌁', turtle: '◉', squirrel: '❦', bear: '♧', feline: '◇', otter: '≈', fish: '⋈', seal: '≈', longneck: '⌁', horned: '⋎', frog: '◉' })[a.body];
+  return ({ rabbit: '♧', fox: '◇', deer: '⋎', bird: '⌁', turtle: '◉', squirrel: '❦', bear: '♧', feline: '◇', otter: '≈', fish: '⋈', seal: '≈', longneck: '⌁', horned: '⋎', frog: '◉', reptile: '△', invertebrate: '✺' })[a.body];
+}
+
+function fieldGame(animal: Species) {
+  const game = gameFor(animal), pattern = fieldPattern(animal, fieldDay);
+  const hint = game.options[pattern[playCount]][2];
+  const options = game.options.map(([icon, label], i) =>
+    `<button class="note note-${i}" data-action="field-answer" data-value="${i}" data-reach><span aria-hidden="true">${icon}</span>${label}</button>`).join('');
+  const progress = game.kind === 'trace'
+    ? `<ol class="field-trail" aria-label="Trail progress">${pattern.map((i, step) => `<li ${step === playCount ? 'aria-current="step"' : ''}>${step < playCount ? game.options[i][1] : step + 1}</li>`).join('')}</ol>`
+    : `<p class="eyebrow field-progress" aria-live="polite">Round ${playCount + 1} / ${pattern.length}</p>`;
+  return `<p class="eyebrow">${game.kind === 'align' ? 'MATCH THE SIGNAL' : game.kind === 'trace' ? 'FOLLOW THE TRAIL' : 'PLAY IN THE WILD'}</p><h3>${game.title}</h3><p>${game.instruction}</p>${progress}
+    ${game.kind === 'recall' && !fieldReady ? `<p class="echo-pattern" data-testid="field-preview">${pattern.map(i => game.options[i][1]).join(' · ')}</p><button class="soft-button" data-action="field-ready">Ready to copy</button>`
+      : game.kind === 'align' ? `<p class="field-clue" aria-live="polite" data-testid="field-clue">${hint}</p><div class="field-signals" aria-label="Signal positions">${game.options.map(([icon, label], i) =>
+        `<span class="${i === fieldSignal ? 'chosen' : ''}" ${i === fieldSignal ? 'aria-current="true"' : ''}><b aria-hidden="true">${icon}</b>${label}</span>`).join('')}</div>
+        <div class="field-controls"><button class="soft-button" data-action="field-shift" aria-label="Shift signal, currently ${game.options[fieldSignal][1]}">Shift signal</button><button class="soft-button" data-action="field-answer" data-value="${fieldSignal}" data-reach>Send signal</button></div>`
+        : `${game.kind === 'recall' ? '' : `<p class="field-clue" aria-live="polite" data-testid="field-clue">${hint}</p>`}<div class="note-keys">${options}</div>${game.kind === 'recall' ? '<button class="text-button" data-action="field-review">See pattern again</button>' : ''}`}`;
 }
 
 function animalPanel() {
@@ -130,17 +157,17 @@ function animalPanel() {
   const founder = state.grove.find(a => a.id === `${animal.id}-founder`);
   return `<section class="panel animal-panel ${playing ? 'playing' : ''}" data-animal="${view.id}" aria-label="${animal.name} interaction"><div class="panel-top"><span class="eyebrow">A MOMENT TOGETHER</span><button class="close-button" data-action="back" aria-label="Leave interaction">×</button></div>
     <div class="animal-portrait"><img src="${world.portrait(animal)}" alt="Portrait of ${animal.name}" width="320" height="160"><div class="quick-wheel" role="group" aria-label="Interaction wheel"><button class="orbit-button" data-action="treat" aria-label="Quick treat" title="Offer a treat">❦</button><button class="orbit-button" data-action="play" data-reach aria-label="Quick play" title="Play together">✧</button><button class="orbit-button" data-action="invite" data-reach aria-label="Quick invite" title="Invite to Grove">⌂</button></div><small>${animal.rarity.toUpperCase()} · ${animal.era === 'past' ? 'ANCIENT' : animal.era === 'future' ? 'STARBLOOM' : 'EVERGREEN'}</small></div>
-    <div class="animal-heading"><h2>${animal.name}</h2><span class="bond-tag">${bondName(bond.hearts)}</span></div><p class="panel-description">${animal.description}</p>
+    <div class="animal-heading"><h2>${animal.name}</h2><span class="bond-tag">${bondName(bond.hearts)}</span></div><p class="panel-description"><strong>${animal.identity}</strong><br>${animal.description}</p>
     <div class="behavior-row"><span data-testid="animal-activity">${ACTIVITY_LABELS[view.activity]}</span><button class="soft-button" data-action="observe">Record behavior</button><button class="text-button" data-action="approach">Approach</button></div>
     ${hearts(bond.hearts, true)}<div class="bond-caption"><span>A BOND IN BLOOM</span><strong>${bond.hearts.toFixed(1)} / 10</strong></div>
-    ${playing ? `<div class="mini-game"><div class="game-tabs"><button data-action="firefly-mode" class="${playMode === 'fireflies' ? 'chosen' : ''}">Firefly chase</button><button data-action="echo-mode" class="${playMode === 'echo' ? 'chosen' : ''}">Echo song</button></div>
-    ${playMode === 'fireflies' ? `<p class="eyebrow">CATCH THE FIREFLIES</p><h3>Follow the little light.</h3><p>Catch three sparks in the scene, or use the button below.</p><div class="play-field"><button data-testid="play-target" class="play-target pos-${playCount}" data-action="spark" aria-label="Catch firefly">✧</button></div>` :
+    ${playing ? `<div class="mini-game"><div class="game-tabs"><button data-action="field-mode" class="${playMode === 'field' ? 'chosen' : ''}">${gameFor(animal).title}</button><button data-action="firefly-mode" class="${playMode === 'fireflies' ? 'chosen' : ''}">Firefly chase</button><button data-action="echo-mode" class="${playMode === 'echo' ? 'chosen' : ''}">Echo song</button></div>
+    ${playMode === 'field' ? fieldGame(animal) : playMode === 'fireflies' ? `<p class="eyebrow">CATCH THE FIREFLIES</p><h3>Follow the little light.</h3><p>Catch three sparks in the scene, or use the button below.</p><div class="play-field"><button data-testid="play-target" class="play-target pos-${playCount}" data-action="spark" aria-label="Catch firefly">✧</button></div>` :
     `<p class="eyebrow">ECHO THE MELODY</p><h3>A song to remember.</h3><p>${echoReady ? 'Tap the notes in the order you remember.' : 'Remember these three notes, then echo them back.'}</p>
     ${echoReady ? `<div class="note-keys">${noteNames.map((name, i) => `<button class="note note-${i}" data-action="note" data-value="${i}" aria-label="Play ${name} note"><span>♪</span>${name}</button>`).join('')}</div>` : `<p class="echo-pattern" data-testid="echo-pattern">${echoPattern().map(n => noteNames[n]).join(' · ')}</p><button class="soft-button" data-action="echo-start">Remember the melody</button>`}`}
     <div class="spark-progress">${[0, 1, 2].map(n => `<span class="${n < playCount ? 'caught' : ''}">✦</span>`).join('')}</div></div>` :
     `<div class="wheel-actions"><button data-action="treat" class="wheel-action" aria-label="Offer a treat"><span>❦</span><div><strong>Offer a treat</strong><small>Kindness, one little bite at a time</small></div><b>↗</b></button>
     ${feeding ? `<div class="food-grid">${FOODS.map(f => `<button data-action="feed" data-reach data-value="${f.id}" data-testid="feed-${f.id}" title="${f.description}"><i style="background:${f.color}"></i><span>${f.name}<small>${state.inventory[f.id] ?? 0} in satchel</small></span>${f.id === animal.favorite ? '<b>♥</b>' : ''}</button>`).join('')}</div>` : ''}
-    <button data-action="play" data-reach class="wheel-action" aria-label="Play together"><span>✧</span><div><strong>Play together</strong><small>A little joy goes a long way</small></div><b>↗</b></button>
+    <button data-action="play" data-reach class="wheel-action" aria-label="Play together"><span>✧</span><div><strong>Play together</strong><small>${gameFor(animal).title} · Wildlife game</small></div><b>↗</b></button>
     <button data-action="invite" data-reach class="wheel-action ${bond.hearts < 10 ? 'muted' : ''}" aria-label="Invite to Grove"><span>⌂</span><div><strong>Invite to Grove</strong><small>${founder ? 'Already a part of your little haven' : bond.hearts >= 10 ? 'Ten hearts. A place to belong.' : 'A Kindred bond unlocks at 10 hearts'}</small></div><b>${founder ? '✓' : '↗'}</b></button>
     ${animal.rideable ? '<button data-action="ride" data-reach class="wheel-action" aria-label="Ride together"><span>↝</span><div><strong>Ride together</strong><small>Explore side by side · needs 7 hearts</small></div><b>↗</b></button>' : ''}
     ${founder && state.area === 'grove' ? '<button data-action="family" class="wheel-action" aria-label="Start a family"><span>♡</span><div><strong>Start a family</strong><small>Two companions, a nest, a little patience</small></div><b>↗</b></button><button data-action="release" class="text-button release-button">Return to the wild</button>' : ''}
@@ -195,7 +222,7 @@ function panelContent(): string {
         <div class="wildex-grid">${animals.map(a => {
           const known = state.discovered.includes(a.id);
           const notes = state.observations[a.id]?.map(activity => ACTIVITY_LABELS[activity]).join(' · ');
-          return `<article class="wildex-card ${known ? 'known' : ''}"><div class="wildex-art" style="--animal:${a.color}">${animalGlyph(a)}<span>${a.rarity === 'legendary' ? '✧' : a.era === 'past' ? '◴' : ''}</span></div><div><small>${a.rarity.toUpperCase()}</small><h3>${a.name}</h3><p>${regionInfo(a).short} · ${bondName(state.bonds[a.id].hearts)}</p>${known ? `<span class="favorite">♥ ${foodName(a.favorite)}</span>${notes ? `<span class="wildex-notes">Observed: ${notes}</span>` : ''}` : `<span class="favorite muted">${isUnlocked(state, a) ? 'Waiting to meet you' : a.rarity === 'legendary' ? '15 dawns · 5 Kindred · all eras' : '3 areas · 1 Kindred'}</span>`}</div></article>`;
+          return `<article class="wildex-card ${known ? 'known' : ''}"><div class="wildex-art" style="--animal:${a.color}">${animalGlyph(a)}<span>${a.rarity === 'legendary' ? '✧' : a.era === 'past' ? '◴' : ''}</span></div><div><small>${a.rarity.toUpperCase()}</small><h3>${a.name}</h3><p>${regionInfo(a).short} · ${bondName(state.bonds[a.id].hearts)}</p>${known ? `<span class="wildex-notes">${a.identity}</span><span class="favorite">♥ ${foodName(a.favorite)}</span>${notes ? `<span class="wildex-notes">Observed: ${notes}</span>` : ''}` : `<span class="favorite muted">${isUnlocked(state, a) ? 'Waiting to meet you' : a.rarity === 'legendary' ? '15 dawns · 5 Kindred · all eras' : '3 areas · 1 Kindred'}</span>`}</div></article>`;
         }).join('')}</div>`, true);
     }
     case 'journal':
@@ -204,7 +231,7 @@ function panelContent(): string {
         <div class="requests">${state.requests.map(r => `<article class="request-card ${r.completed ? 'completed' : ''}"><div class="request-animal"><span style="--animal:${speciesById(r.species).color}" class="animal-dot">${animalGlyph(speciesById(r.species))}</span><div><small>${speciesById(r.species).name}</small><h3>${r.title}</h3></div><span class="request-heart">♡</span></div><p>${r.description}</p><div class="request-need"><span>${foodName(r.food)}</span><strong>${Math.min(state.inventory[r.food] ?? 0, r.quantity)} / ${r.quantity}</strong></div><button class="${r.completed ? 'soft-button' : 'primary'}" data-action="request" data-value="${r.id}" data-testid="request-${r.id}" ${r.completed ? 'disabled' : ''}>${r.completed ? 'Wish fulfilled ✓' : 'Share these treats'} <span>+${r.reward} ♥</span></button></article>`).join('')}</div>`);
     case 'atlas':
       return panelShell('WHERE SHALL WE WANDER?', 'The living atlas', 'Six quiet corners of the wild. Each holds something worth finding.', `
-        <div class="atlas-grid">${AREAS.map(a => `<button class="area-card ${a.id === state.area ? 'chosen' : ''}" data-action="travel" data-value="${a.id}" data-testid="travel-${a.id}" style="--area:${a.color}"><span class="area-illustration">${a.icon}<i>✧</i></span><strong>${regionInfo({ area: a.id, era: state.era }).name}</strong><small>${state.visited.includes(a.id) ? a.id === state.area ? 'YOU ARE HERE' : 'A FAMILIAR PATH' : 'A NEW LITTLE ADVENTURE'}</small></button>`).join('')}</div><p class="footnote">Follow the paths at the map edges or use the Atlas. Press T to cross the ages.</p>
+        <div class="atlas-grid">${AREAS.map(a => `<button class="area-card ${a.id === state.area ? 'chosen' : ''}" data-action="travel" data-value="${a.id}" data-testid="travel-${a.id}" style="--area:${a.color}"><span class="area-illustration">${a.icon}<i>✧</i></span><strong>${regionInfo({ area: a.id, era: state.era }).name}</strong>${state.era === 'past' ? `<span class="fossil-chapter">${FOSSIL_CHAPTERS[a.id]}</span>` : ''}<small>${state.visited.includes(a.id) ? a.id === state.area ? 'YOU ARE HERE' : 'A FAMILIAR PATH' : 'A NEW LITTLE ADVENTURE'}</small></button>`).join('')}</div><p class="footnote">Follow the paths at the map edges or use the Atlas. Press T to cross the ages.</p>
         ${isIceAge(state) || state.landmarks.length ? `<div class="trail-notes"><p class="eyebrow">VALLEY FIELD NOTES</p>${landmarksIn({ area: 'mountains', era: 'past' }).filter(l => state.landmarks.includes(l.id)).map(l => `<p><strong>${l.name}</strong> · ${l.note}</p>`).join('') || '<p>Inspect tracks and landmarks to fill in your notes.</p>'}</div>` : ''}`, true);
     case 'stone':
       return panelShell('THE WILD REMEMBERS', 'A stone out of time.', 'The same sky. A different beginning. Carry your friendships across the ages.', `
@@ -285,11 +312,17 @@ function playStep() {
   const animal = world.animal(selected);
   if (!animal || !world.inReach(state, animal)) { notify('Stay close to play together.', true); return; }
   playCount++;
-  world.perform({ kind: 'play', animal: selected, color: playMode === 'echo' ? '#c4adee' : '#ffe79d' });
+  world.perform({ kind: 'play', animal: selected, color: playMode === 'echo' ? '#c4adee' : playMode === 'field' ? animal.species.accent : '#ffe79d' });
   if (playCount >= 3) {
     playing = false;
-    resultToast(play(state, animal.species.id, 1));
+    const outcome = play(state, animal.species.id, 1);
+    resultToast(outcome.ok && playMode === 'field' ? { ok: true, message: `${gameFor(animal.species).title} complete. A little trust grows.` } : outcome);
   } else render();
+}
+
+function openFieldGame() {
+  playMode = 'field'; playCount = 0; fieldReady = false; fieldSignal = 0; fieldDay = state.day;
+  render();
 }
 
 function save(silent = false) {
@@ -346,7 +379,24 @@ ui.addEventListener('click', event => {
       feeding = false;
       resultToast(outcome); break;
     }
-    case 'play': playing = true; feeding = false; playCount = 0; playMode = 'fireflies'; render(); break;
+    case 'play': playing = true; feeding = false; openFieldGame(); break;
+    case 'field-mode': openFieldGame(); break;
+    case 'field-ready': fieldReady = true; render(); ui.querySelector<HTMLButtonElement>('[data-action="field-answer"]')?.focus(); break;
+    case 'field-review': fieldReady = false; playCount = 0; render(); ui.querySelector<HTMLButtonElement>('[data-action="field-ready"]')?.focus(); break;
+    case 'field-shift': fieldSignal = (fieldSignal + 1) % 3; render(); break;
+    case 'field-answer': {
+      const animal = world.animal(selected);
+      if (!animal || !world.inReach(state, animal)) { notify('Stay close to play together.', true); break; }
+      const game = gameFor(animal.species);
+      if (Number(value) !== fieldPattern(animal.species, fieldDay)[playCount]) {
+        if (game.kind === 'recall') {
+          playCount = 0; fieldReady = false; render(); ui.querySelector<HTMLButtonElement>('[data-action="field-ready"]')?.focus();
+        }
+        notify(game.kind === 'recall' ? 'Take another look at the pattern.' : 'Not quite. Read the clue and try again.');
+        break;
+      }
+      audio.chime(); playStep(); break;
+    }
     case 'firefly-mode': playMode = 'fireflies'; playCount = 0; render(); break;
     case 'echo-mode': playMode = 'echo'; echoReady = false; echoDay = state.day; playCount = 0; render(); break;
     case 'echo-start': echoReady = true; render(); break;

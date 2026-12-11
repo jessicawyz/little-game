@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { ANIMALS, AREAS, ERAS, FOODS } from '../../src/content';
+import { gameFor } from '../../src/field-games';
 import type { State, TestHooks } from '../../src/simulation';
 
 declare global { interface Window { __wildtime?: TestHooks } }
@@ -80,6 +81,7 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
     await page.evaluate(() => window.__wildtime!.advanceTime({ days: 1 }));
   }
   await page.getByRole('button', { name: 'Play together', exact: true }).click();
+  await page.getByRole('button', { name: 'Firefly chase', exact: true }).click();
   await screenshot(page, '02-play');
   for (let i = 0; i < 3; i++) {
     await page.getByTestId('play-target').click();
@@ -99,6 +101,7 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
   await page.evaluate(id => window.__wildtime!.giveItem(id, 3), rabbit.favorite);
   await page.getByTestId(`feed-${rabbit.favorite}`).click();
   await page.getByRole('button', { name: 'Play together', exact: true }).click();
+  await page.getByRole('button', { name: 'Firefly chase', exact: true }).click();
   for (let i = 0; i < 3; i++) await page.getByTestId('play-target').click();
   expect((await state(page)).bonds[rabbit.id].hearts).toBe(10);
   await page.getByRole('button', { name: 'Invite to Grove', exact: true }).click();
@@ -310,6 +313,7 @@ test('switches cards directly from the scene and nearby list, with distinct rend
   expect(colors.size, 'portrait contains a rendered animal, not a blank color').toBeGreaterThan(50);
   const rabbitSrc = await rabbit.getAttribute('src');
   await page.getByRole('button', { name: 'Play together', exact: true }).click();
+  await page.getByRole('button', { name: 'Firefly chase', exact: true }).click();
   const firefly = await page.waitForFunction(() => {
     const point = window.__wildtime!.getFirefly();
     return point && document.elementFromPoint(point.x, point.y)?.id === 'world' && point;
@@ -337,6 +341,58 @@ test('switches cards directly from the scene and nearby list, with distinct rend
   const melody = await page.getByTestId('echo-pattern').innerText();
   await page.evaluate(() => window.__wildtime!.advanceTime({ days: 1 }));
   await expect(page.getByTestId('echo-pattern')).toHaveText(melody);
+});
+
+test('plays trait challenges with four mechanics and shares the daily friendship reward', async ({ page }) => {
+  await page.goto('/?test=1');
+  await page.waitForFunction(() => !!window.__wildtime);
+  await page.getByRole('button', { name: 'Begin wandering', exact: true }).click();
+  for (const [index, id] of ['woolly-mammoth', 'moss-rabbit', 'clover-tortoise', 'lantern-unicorn'].entries()) {
+    const animal = ANIMALS.find(a => a.id === id)!;
+    const game = gameFor(animal);
+    await page.evaluate(({ area, era }) => window.__wildtime!.teleport(area, era), animal);
+    await page.getByRole('button', { name: `Meet ${animal.name}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Play together', exact: true }).click();
+    await expect(page.getByRole('heading', { name: game.title })).toBeVisible();
+    if (game.kind === 'recall') {
+      const preview = page.getByTestId('field-preview');
+      const steps = (await preview.innerText()).split(' · ');
+      await page.getByRole('button', { name: 'Ready to copy' }).click();
+      await expect(preview).toHaveCount(0);
+      await page.getByRole('button', { name: game.options.find(([, label]) => label !== steps[0])![1], exact: true }).click();
+      await expect(preview).toBeVisible();
+      await page.getByRole('button', { name: 'Ready to copy' }).click();
+      for (const label of steps) await page.getByRole('button', { name: label, exact: true }).click();
+    } else {
+      const clue = page.getByTestId('field-clue');
+      if (game.kind === 'align') await screenshot(page, '02-hornlight');
+      for (let i = 0; i < 3; i++) {
+        const clueText = await clue.innerText();
+        const [, label] = game.options.find(([, , hint]) => hint === clueText)!;
+        if (game.kind === 'align') {
+          const shift = page.getByRole('button', { name: /Shift signal, currently/ });
+          const shiftLabel = await shift.getAttribute('aria-label');
+          const current = game.options.findIndex(([, name]) => shiftLabel?.endsWith(name));
+          const target = game.options.findIndex(([, name]) => name === label);
+          for (let moves = (target - current + 3) % 3; moves > 0; moves--) await shift.click();
+          await page.getByRole('button', { name: 'Send signal' }).click();
+        } else {
+          if (game.kind === 'trace') await expect(page.getByRole('list', { name: 'Trail progress' }).locator('[aria-current="step"]')).toHaveText(String(i + 1));
+          await page.getByRole('button', { name: label, exact: true }).click();
+        }
+      }
+    }
+    await expect(page.getByTestId('toast')).toContainText(`${game.title} complete`);
+    expect((await state(page)).stats.gamesPlayed).toBe(index + 1);
+  }
+  const hearts = (await state(page)).bonds['lantern-unicorn'].hearts;
+  await page.getByRole('button', { name: 'Play together', exact: true }).click();
+  await page.getByRole('button', { name: 'Firefly chase', exact: true }).click();
+  for (let i = 0; i < 3; i++) await page.getByTestId('play-target').click();
+  await expect(page.getByTestId('toast')).toContainText('Come play again tomorrow');
+  const after = await state(page);
+  expect(after.stats.gamesPlayed).toBe(4);
+  expect(after.bonds['lantern-unicorn'].hearts).toBe(hearts);
 });
 
 test('follows the Ice Age tracks to a moving herd and records drinking without a friendship gate', async ({ page }) => {

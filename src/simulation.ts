@@ -1,6 +1,7 @@
 import { ANIMALS, AREAS, DECORATIONS, ERAS, FOODS, REQUESTS, type EraId, type Species } from './content';
 import { ICE_LANDMARKS, regionInfo, regionLimit, type ForagePatch } from './habitats';
 import { ACTIVITY_LABELS, type Activity } from './wildlife';
+import { NEW_SPECIES } from './fauna-catalog';
 
 export const GROVE_CAP = 12;
 export const DAY_SECONDS = 360;
@@ -116,11 +117,16 @@ export function foodReaction(species: Species, food: string): 'favorite' | 'like
   return species.favorite === food ? 'favorite' : species.likes.includes(food) ? 'liked' : 'disliked';
 }
 
-export function isUnlocked(state: State, species: Species): boolean {
+export function wildlifeUnlocks(state: State) {
   const kindred = Object.values(state.bonds).filter(b => b.hearts >= 10).length;
-  if (species.rarity === 'legendary') return state.day >= 15 && kindred >= 5 && state.visited.length >= 5 && state.erasVisited.length === 3;
-  if (species.rarity === 'rare') return state.visited.length >= 3 && kindred >= 1;
-  return true;
+  return {
+    rare: state.visited.length >= 3 && kindred >= 1,
+    legendary: state.day >= 15 && kindred >= 5 && state.visited.length >= 5 && state.erasVisited.length === 3,
+  };
+}
+
+export function isUnlocked(state: State, species: Species): boolean {
+  return species.rarity === 'common' || wildlifeUnlocks(state)[species.rarity];
 }
 
 export function feed(state: State, id: string, food: string): Result {
@@ -272,12 +278,14 @@ export function loadGame(raw: string): State {
       typeof s.sneaking !== 'boolean' || typeof s.swimming !== 'boolean' || (s.riding !== '' && !species(s.riding)) || typeof s.gathering !== 'boolean') throw new Error('Invalid world state in save');
   if (!s.inventory || typeof s.inventory !== 'object' || Object.entries(s.inventory).some(([id, n]) => !FOODS.some(f => f.id === id) || !Number.isInteger(n) || !finite(n))) throw new Error('Invalid inventory in save');
   if (!s.forageDays || typeof s.forageDays !== 'object' || Object.entries(s.forageDays).some(([key, day]) => !/^(meadow|forest|mountains|coast|underwater|grove)\/(past|present|future)\/(?:-?\d+,-?\d+|patch-\d+)$/.test(key) || !Number.isInteger(day) || !finite(day, 1, s.day))) throw new Error('Invalid forage patches in save');
-  if (s.observations === undefined && s.landmarks === undefined && s.bonds && typeof s.bonds === 'object' && !Object.hasOwn(s.bonds, 'woolly-rhino'))
-    s.bonds['woolly-rhino'] = { hearts: 0, fedDay: 0, playedDay: 0 };
-  if (!s.bonds || Object.keys(s.bonds).length !== ANIMALS.length || ANIMALS.some(a => {
-    const b = s.bonds[a.id];
+  if (!s.bonds || typeof s.bonds !== 'object' || Array.isArray(s.bonds) || Object.entries(s.bonds).some(([id, b]) => {
+    if (!species(id)) return true;
     return !b || !finite(b.hearts, 0, 10) || !Number.isInteger(b.fedDay) || !finite(b.fedDay, 0, s.day) || !Number.isInteger(b.playedDay) || !finite(b.playedDay, 0, s.day);
   })) throw new Error('Invalid friendships in save');
+  for (const { id } of NEW_SPECIES) if (!Object.hasOwn(s.bonds, id)) s.bonds[id] = { hearts: 0, fedDay: 0, playedDay: 0 };
+  if (s.observations === undefined && s.landmarks === undefined && !Object.hasOwn(s.bonds, 'woolly-rhino'))
+    s.bonds['woolly-rhino'] = { hearts: 0, fedDay: 0, playedDay: 0 };
+  if (ANIMALS.some(a => !Object.hasOwn(s.bonds, a.id))) throw new Error('Missing friendships in save');
   if (!stringArray(s.discovered, species) || !stringArray(s.visited, area) || !stringArray(s.erasVisited, era)) throw new Error('Invalid discoveries in save');
   if (s.observations === undefined) s.observations = {};
   if (s.landmarks === undefined) s.landmarks = [];

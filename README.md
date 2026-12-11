@@ -1,7 +1,7 @@
 # Wildtime
 
 A free, fully procedural 3D wildlife adventure. Begin as a curious little wisp in
-Mammoth Valley, follow an Ice Age herd, and befriend 47 species across six areas
+Mammoth Valley, follow an Ice Age herd, and befriend 97 species across six areas
 and three eras. Grow a sanctuary of Kindred companions at your own pace. No
 account, paid AI service, or external models, textures, fonts or audio downloads.
 
@@ -36,9 +36,16 @@ Use **Record behavior** at close range to add a Wildex note without feeding or
 playing. The Ice Age opening only applies to new trails; existing saves retain
 their location and progress.
 
-Treats, games and daily requests build friendship. In Firefly Chase, click the
-sparks in the world or use the card controls. At seven hearts, larger
-companions let you ride; at ten, they are Kindred and can settle in the Grove.
+Treats, games and daily requests build friendship. **Play together** opens a
+challenge based on that animal's habits: follow a mammoth trail, copy a
+woodpecker's drumming, find a seadragon among the fronds, or match the flicker
+of a lantern unicorn's horn. Firefly Chase and Echo Song are still available
+on every card. All games share one friendship reward per animal per dawn.
+Ripe forage is visible in the world: look for apple branches, clover leaves,
+mushroom caps, kelp blades, flowers, berry clusters, seed heads, and crystals.
+
+At seven hearts, larger companions let you ride; at ten, they are Kindred and
+can settle in the Grove.
 Two settled companions and a mossy nest make room for a family. Eggs and new
 little ones arrive after two dawns, then grow for three. Settings includes rest
 until dawn, sound, volume, quality, gentler motion, and trail export/import.
@@ -46,6 +53,15 @@ until dawn, sound, volume, quality, gentler motion, and trail export/import.
 Explore three areas and become Kindred with one soul to encounter rare wildlife.
 Legendaries require fifteen dawns, five Kindred, five areas and all three eras.
 Five Kindred also unlock the Grand Gathering. No countdowns, combat, or drowning.
+
+The Atlas labels Rootwild's fossil chapters, from Triassic shores and
+Jurassic seas to Ice Age Eurasia and North America. The Wildex identifies the
+real animals behind the stylized models. The chapters curate wildlife from
+different sites and dates; fossil colors and some behaviors are imagined, and
+game treats aren't a guide to real diets. For reconstructions, see the Natural
+History Museum's [Dino Directory](https://www.nhm.ac.uk/discover/dino-directory.html)
+and the San Diego Natural History Museum's [Fossil Field Guide](https://www.sdnhm.org/science/paleontology/resources/fossil-field-guide/).
+Starbloom's future wildlife is intentionally mythical.
 
 Trails autosave in browser storage every thirty active seconds and on travel.
 Use **Save** for an immediate checkpoint; export a trail for a portable backup.

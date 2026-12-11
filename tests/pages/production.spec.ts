@@ -37,6 +37,7 @@ test('Pages production build loads every asset and supports a saved adventure wi
   await expect(page.getByTestId('toast')).toContainText('Gathered');
   await page.getByRole('button', { name: 'Wildex', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your Wildex', exact: true })).toBeVisible();
+  await expect(page.getByText(/of 97 discovered/)).toBeVisible();
   await page.getByRole('button', { name: 'Close panel', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -47,10 +48,24 @@ test('Pages production build loads every asset and supports a saved adventure wi
   await page.getByRole('button', { name: 'Continue wandering', exact: true }).click();
   const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('wildtime-save-v1')!));
   expect(restored).toEqual(saved);
+  await page.getByRole('button', { name: 'Meet Woolly Mammoth', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Portrait of Woolly Mammoth' })).toBeVisible();
+  await page.getByRole('button', { name: 'Play together', exact: true }).click();
+  const trail = new Map([
+    ['Deep round prints in the snow', 'Tracks'],
+    ['Ripples where the herd drank', 'Water'],
+    ['Cropped stems under the snow', 'Grazing patch'],
+  ]);
+  for (let i = 0; i < 3; i++) {
+    const hint = await page.getByTestId('field-clue').innerText();
+    expect(trail.has(hint)).toBe(true);
+    await page.getByRole('button', { name: trail.get(hint), exact: true }).click();
+  }
+  await expect(page.getByTestId('toast')).toContainText('Meltwater Trail complete');
   await page.getByRole('button', { name: 'Atlas', exact: true }).click();
   await page.getByTestId('travel-coast').click();
   await expect(page.getByTestId('area-name')).toHaveText('Opal Tide');
-  await expect(page.getByRole('button', { name: 'Meet Sailback', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Meet Placodus', exact: true })).toBeVisible();
   mkdirSync('test-results/screenshots', { recursive: true });
   const image = PNG.sync.read(await page.screenshot({ path: 'test-results/screenshots/pages-production.png' }));
   const colors = new Set<number>();

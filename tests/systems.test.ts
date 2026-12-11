@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMALS, AREAS, BODY_PLANS, ERAS, FOODS, REQUESTS, validateContent } from '../src/content';
-import { buildAnimal } from '../src/world';
-import { Box3, Mesh, Vector3 } from 'three';
-import { foragePatches, ICE_HOLLOW, ICE_SHORE } from '../src/habitats';
-import { wildlifeIntent } from '../src/wildlife';
+import { buildAnimal, buildForage, type AnimalRig } from '../src/field-models';
+import { NEW_SPECIES } from '../src/fauna-catalog';
+import { fieldPattern, gameFor } from '../src/field-games';
+import { createHash } from 'node:crypto';
+import { Box3, Mesh, SkinnedMesh, Vector3, type BufferGeometry } from 'three';
+import { COAST_WATER, foragePatches, ICE_HOLLOW, ICE_SHORE, isSwimming } from '../src/habitats';
+import { coastalSwimmer, poseAnimal, wildlifeIntent } from '../src/wildlife';
 import {
   addHearts, advanceTime, canBreed, completeRequest, createState, decorate, gather, recordObservation,
   discover, feed, foodReaction, generateRequests, growBabies, hatchEgg,
@@ -11,10 +14,24 @@ import {
   startFamily, season, type State, GROVE_CAP,
 } from '../src/simulation';
 
+function geometrySignature(geometry: BufferGeometry) {
+  const bounds = geometry.boundingBox!;
+  const center = bounds.getCenter(new Vector3());
+  const size = bounds.getSize(new Vector3()).length();
+  const positions = geometry.getAttribute('position');
+  const values = new Int32Array(positions.count * 3);
+  for (let i = 0; i < positions.count; i++) {
+    values[i * 3] = Math.round((positions.getX(i) - center.x) / size * 10000);
+    values[i * 3 + 1] = Math.round((positions.getY(i) - center.y) / size * 10000);
+    values[i * 3 + 2] = Math.round((positions.getZ(i) - center.z) / size * 10000);
+  }
+  return createHash('sha256').update(Buffer.from(values.buffer)).digest('hex');
+}
+
 describe('content contract', () => {
   it('validates every species, food, request, area, era and working body plan', () => {
     expect(validateContent()).toEqual([]);
-    expect(ANIMALS.length).toBeGreaterThanOrEqual(40);
+    expect(ANIMALS).toHaveLength(97);
     for (const animal of ANIMALS) expect(BODY_PLANS).toContain(animal.body);
     expect(new Set(ANIMALS.map(a => a.id)).size).toBe(ANIMALS.length);
     expect(AREAS.length).toBeGreaterThanOrEqual(5);
@@ -22,12 +39,21 @@ describe('content contract', () => {
     expect(FOODS.length).toBeGreaterThan(3);
     expect(REQUESTS.length).toBeGreaterThan(2);
   });
+  it('adds exactly 50 species, with newcomers in every era and terrain', () => {
+    expect(NEW_SPECIES).toHaveLength(50);
+    for (const [era, count] of [['past', 18], ['present', 18], ['future', 14]] as const) {
+      const newcomers = NEW_SPECIES.filter(a => a.era === era);
+      expect(newcomers).toHaveLength(count);
+      for (const area of AREAS) expect(newcomers.filter(a => a.area === area.id).length).toBeGreaterThanOrEqual(2);
+    }
+  });
   it('rejects invalid values, missing fields, broken plans and forbidden vocabulary', () => {
     const invalid = structuredClone(ANIMALS);
     Object.assign(invalid[0], { name: 'human village', body: 'missing', favorite: 'missing', rarity: 'invalid' });
     expect(validateContent(invalid).length).toBeGreaterThanOrEqual(4);
   });
-  it('constructs finite, nonempty 3D geometry for every species and body plan', () => {
+  it('constructs unique, nonempty geometry for every species independently of color and overall size', () => {
+    const models = new Map<string, string>();
     for (const animal of ANIMALS) {
       const object = buildAnimal(animal);
       object.updateMatrixWorld(true);
@@ -39,12 +65,41 @@ describe('content contract', () => {
       let triangles = 0;
       object.traverse(child => {
         if (child instanceof Mesh) {
-          triangles += child.geometry.getAttribute('position').count / 3;
+          const signature = geometrySignature(child.geometry);
+          expect(models.get(signature), `${animal.id} shares geometry with ${models.get(signature)}`).toBeUndefined();
+          models.set(signature, animal.id);
+          triangles += (child.geometry.index?.count ?? child.geometry.getAttribute('position').count) / 3;
           if (child.geometry.userData.disposable) child.geometry.dispose();
         }
       });
       expect(triangles, animal.id).toBeGreaterThan(100);
     }
+  });
+  it('gives every forage resource its own colored geometry', () => {
+    const models = new Set<string>();
+    for (const food of FOODS) {
+      const geometry = buildForage(food.id);
+      const vertices = geometry.getAttribute('position');
+      expect(vertices.count, food.id).toBeGreaterThan(100);
+      expect(geometry.getAttribute('color').count).toBe(vertices.count);
+      models.add(geometrySignature(geometry));
+      geometry.dispose();
+    }
+    expect(models.size).toBe(8);
+  });
+  it('assigns every species a playable field challenge with species and day variation', () => {
+    const types = new Set<string>();
+    const titles = new Set<string>();
+    for (const animal of ANIMALS) {
+      const game = gameFor(animal);
+      types.add(game.kind);
+      titles.add(game.title);
+      const patterns = Array.from({ length: 12 }, (_, i) => fieldPattern(animal, i + 1));
+      expect(patterns.every(pattern => pattern.length === 3 && pattern.every(i => game.options[i]))).toBe(true);
+      expect(new Set(patterns.map(pattern => pattern.join(''))).size).toBeGreaterThan(3);
+    }
+    expect(types).toEqual(new Set(['trace', 'recall', 'match', 'align']));
+    expect(titles.size).toBeGreaterThan(20);
   });
 });
 
@@ -199,6 +254,15 @@ describe('unlock rules and persistence', () => {
     expect(loadGame(saveGame(state))).toEqual(state);
     expect(() => loadGame(JSON.stringify({ ...state, observations: { 'woolly-mammoth': ['flying'] } }))).toThrow('Invalid field notes');
   });
+  it('fills new wildlife bonds without changing the prior roster’s friendships', () => {
+    const state = createState();
+    addHearts(state, 'woolly-mammoth', 4);
+    discover(state, 'woolly-mammoth');
+    const oldBonds = Object.fromEntries(Object.entries(state.bonds).filter(([id]) => !NEW_SPECIES.some(a => a.id === id)));
+    const restored = loadGame(JSON.stringify({ ...state, bonds: oldBonds }));
+    expect(restored).toEqual(state);
+    expect(restored.bonds['cave-bear'].hearts).toBe(0);
+  });
 });
 
 describe('wildlife habitats', () => {
@@ -210,7 +274,7 @@ describe('wildlife habitats', () => {
     expect(wildlifeIntent(mammoth, home, home, 0, { ...state, hour: 12 }, false, 0)).toMatchObject({ ...home, activity: 'grazing' });
     const rabbit = ANIMALS[0], close = { ...state, player: { ...state.player, x: 0, z: 0 } };
     expect(wildlifeIntent(rabbit, home, home, 0, close, false, 0).activity).toBe('hiding');
-    expect(wildlifeIntent(rabbit, home, home, 0, { ...close, sneaking: true }, false, 0).activity).toBe('grazing');
+    expect(wildlifeIntent(rabbit, home, home, 0, { ...close, sneaking: true }, false, 0).activity).toBe('bounding');
   });
   it('gathers only the patch resource and regrows it at dawn', () => {
     const state = createState(), [patch, next] = foragePatches(state);
@@ -221,6 +285,38 @@ describe('wildlife habitats', () => {
     advanceTime(state, 24);
     expect(gather(state, patch).ok).toBe(true);
     expect(loadGame(saveGame(state)).inventory[patch.food]).toBe(4);
+  });
+  it('keeps nearshore swimmers in the water and tide-line wildlife near the edge', () => {
+    const state = { ...createState(), area: 'coast', hour: 12 };
+    const swimmers = ANIMALS.filter(a => a.area === 'coast' && coastalSwimmer(a));
+    for (const animal of swimmers) {
+      const home = { x: -9, z: 0 };
+      for (let phase = 0; phase < 12; phase++) expect(isSwimming(state, wildlifeIntent(animal, home, home, phase, state, false, 0))).toBe(true);
+    }
+    const bird = ANIMALS.find(a => a.id === 'oystercatcher')!;
+    const shore = { x: 2, z: -4 };
+    const target = wildlifeIntent(bird, shore, shore, 2, state, false, 0);
+    expect(target.activity).toBe('wading');
+    expect(Math.abs(Math.hypot(target.x - COAST_WATER.x, target.z - COAST_WATER.z) - COAST_WATER.radius)).toBeLessThan(1.5);
+  });
+  it.each([
+    ['woolly-mammoth', 'drinking', (rig: AnimalRig) => rig.head!.rotation.x],
+    ['aurora-phoenix', 'soaring', (rig: AnimalRig) => rig.wings[0].rotation.z],
+    ['harbor-porpoise', 'diving', (rig: AnimalRig) => rig.tail!.rotation.x],
+    ['moon-jelly', 'pulsing', (rig: AnimalRig) => rig.mantle!.scale.x - 1],
+  ] as const)('animates %s and holds the same joint still with gentler motion', (id, activity, axis) => {
+    const species = ANIMALS.find(a => a.id === id)!;
+    const animal = buildAnimal(species, true);
+    const rig: AnimalRig = animal.userData.rig;
+    poseAnimal(rig, species, activity, .12, true, false);
+    const start = axis(rig);
+    poseAnimal(rig, species, activity, .68, true, false);
+    expect(axis(rig)).not.toBeCloseTo(start);
+    expect(poseAnimal(rig, species, activity, .68, true, true)).toEqual({ lift: 0, pitch: 0, roll: 0 });
+    expect(axis(rig)).toBe(0);
+    const mesh = animal.children[0] as SkinnedMesh;
+    mesh.geometry.dispose();
+    mesh.skeleton.dispose();
   });
 });
 

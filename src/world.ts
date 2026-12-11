@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ANIMALS, DECORATIONS, FOODS, type Species } from './content';
-import { foragePatches, groundHeight, ICE_HOLLOW, ICE_TRACKS, ICE_WATER, isIceAge, isSwimming, landmarksIn, regionInfo, regionLimit, type ForagePatch, type Point } from './habitats';
-import { forageKey, isUnlocked, season, type State } from './simulation';
-import { wildlifeIntent, type Activity } from './wildlife';
+import { ANIMALS, DECORATIONS, type Species } from './content';
+import { buildAnimal, buildForage, forageMaterial, type AnimalRig } from './field-models';
+import { COAST_WATER, foragePatches, groundHeight, ICE_HOLLOW, ICE_TRACKS, ICE_WATER, isIceAge, isSwimming, landmarksIn, regionInfo, regionLimit, type ForagePatch, type Point } from './habitats';
+import { forageKey, season, wildlifeUnlocks, type State } from './simulation';
+import { coastalSwimmer, poseAnimal, wildlifeIntent, type Activity } from './wildlife';
 
 const sphere = new THREE.IcosahedronGeometry(1, 1);
 const distantSphere = new THREE.IcosahedronGeometry(1, 0);
@@ -11,14 +12,20 @@ const smooth = new THREE.SphereGeometry(1, 8, 6);
 const cone = new THREE.ConeGeometry(1, 1, 7);
 const cylinder = new THREE.CylinderGeometry(1, 1, 1, 8);
 const torus = new THREE.TorusGeometry(1, 0.1, 6, 24);
-const mammothTusks = [-1, 1].map(side => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-  new THREE.Vector3(side * 0.21, -0.2, 0.33),
-  new THREE.Vector3(side * 0.36, -0.36, 0.65),
-  new THREE.Vector3(side * 0.31, -0.3, 0.94),
-  new THREE.Vector3(side * 0.19, -0.13, 1.03),
-]), 7, 0.052, 5, false));
 const mats = new Map<string, THREE.MeshLambertMaterial>();
 const batchedMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const animalHomes = [[-4, 1], [1, -3], [6, 0], [-7, -4], [6, 6], [-6, 7], [11, -9], [-11, 2], [8, 11]];
+
+function animalGround(state: State, species: Species, x: number, z: number, lift: number) {
+  const ground = groundHeight(state, x, z);
+  if (state.area !== 'coast') return ground + lift;
+  if (coastalSwimmer(species)) {
+    const waterline = COAST_WATER.height - species.size * (species.detail === 'porpoise' ? 0.95 : species.form === 'weasel' ? .3 : .54);
+    return Math.max(ground, waterline + lift * (species.detail === 'porpoise' ? .46 : .19));
+  }
+  return Math.max(ground, COAST_WATER.height - (species.habit === 'wade' ? .23 : 0)) + lift;
+}
+
 function material(color: string, emissive = false) {
   const key = `${color}-${emissive}`;
   if (!mats.has(key)) mats.set(key, new THREE.MeshLambertMaterial({ color, emissive: emissive ? color : '#000000', emissiveIntensity: emissive ? 0.35 : 0, flatShading: true }));
@@ -70,120 +77,6 @@ function batchMeshes(root: THREE.Group) {
   for (const geometry of parts) geometry.dispose();
 }
 
-export function buildAnimal(species: Species, animated = false): THREE.Group {
-  const group = new THREE.Group();
-  group.name = species.id;
-  const color = species.color, accent = species.accent, body = species.body;
-  const mammoth = species.id === 'woolly-mammoth', rhino = species.id === 'woolly-rhino';
-  const aquatic = body === 'fish' || body === 'seal';
-  const low = ['rabbit', 'turtle', 'frog', 'otter', 'squirrel'].includes(body);
-  const y = aquatic ? 0.55 : low ? 0.48 : 0.95;
-  const torso = mesh(group, sphere, color, aquatic ? [0.55, 0.4, 1] : [0.53, low ? 0.42 : 0.6, 0.76], [0, y, 0]);
-  const head = new THREE.Group();
-  head.name = 'head';
-  head.position.set(0, y + (body === 'longneck' ? 1.45 : 0.35), body === 'longneck' ? 0.35 : 0.65);
-  group.add(head);
-  mesh(head, sphere, color, [0.38, 0.38, 0.4], [0, 0, 0]);
-  if (['fox', 'deer', 'feline', 'bear', 'otter', 'longneck', 'horned'].includes(body)) {
-    mesh(head, sphere, accent, [0.23, 0.17, 0.27], [0, -0.08, 0.28]);
-    mesh(head, smooth, '#514f47', [0.075, 0.055, 0.06], [0, -0.01, 0.51]);
-  }
-  for (const side of [-1, 1]) {
-    mesh(head, smooth, '#343e36', [0.043, 0.062, 0.047], [side * 0.235, 0.1, 0.305]);
-    mesh(head, smooth, '#fff0d3', [0.014, 0.019, 0.014], [side * 0.238, 0.122, 0.345]);
-    if (mammoth) {
-      mesh(head, sphere, color, [0.13, 0.25, 0.18], [side * 0.33, 0, 0]).rotation.z = side * 0.65;
-    } else if (!aquatic && !['turtle', 'frog', 'bird', 'longneck', 'horned'].includes(body)) {
-      const ear = mesh(head, body === 'fox' || body === 'feline' ? cone : sphere, color, [0.13, body === 'rabbit' ? 0.55 : 0.22, 0.14], [side * 0.23, body === 'rabbit' ? 0.53 : 0.32, 0]);
-      ear.rotation.z = side * -0.18;
-      if (body === 'rabbit') mesh(head, sphere, accent, [0.065, 0.37, 0.08], [side * 0.29, 0.58, 0.105]).rotation.z = side * -0.18;
-    }
-  }
-  if (!aquatic && body !== 'bird') {
-    const legHeight = low ? 0.22 : 0.48;
-    for (const x of [-0.32, 0.32]) for (const z of [-0.42, 0.45]) mesh(group, sphere, color, [0.15, legHeight, 0.2], [x, legHeight, z]);
-  }
-  if (body === 'rabbit') mesh(group, sphere, accent, [0.24, 0.25, 0.23], [0, 0.52, -0.72]);
-  if (body === 'fox' || body === 'squirrel') {
-    const tail = mesh(group, sphere, color, [0.26, 0.3, body === 'squirrel' ? 0.9 : 0.8], [0, body === 'squirrel' ? 1.03 : 0.6, -0.88]);
-    tail.rotation.x = body === 'squirrel' ? -0.85 : -0.2;
-    mesh(group, sphere, accent, [0.23, 0.22, 0.24], [0, body === 'squirrel' ? 1.6 : 0.78, body === 'squirrel' ? -1.32 : -1.53]);
-  }
-  if (body === 'deer') {
-    for (const side of [-1, 1]) {
-      const horn = mesh(head, cylinder, accent, [0.055, 0.7, 0.055], [side * 0.23, 0.62, 0]);
-      horn.rotation.z = side * -0.25;
-      for (let j = 0; j < 2; j++) mesh(head, cone, accent, [0.06, 0.28, 0.06], [side * (0.32 + j * 0.08), 0.5 + j * 0.26, 0.06]).rotation.z = side * -0.8;
-    }
-    for (let j = 0; j < 5; j++) for (const side of [-1, 1]) mesh(group, smooth, accent, [0.04, 0.055, 0.06], [side * 0.49, y + 0.15, -0.45 + j * 0.22]);
-  }
-  if (body === 'bird') {
-    torso.scale.set(0.45, 0.58, 0.5);
-    for (const side of [-1, 1]) {
-      mesh(group, sphere, accent, [0.18, 0.42, 0.43], [side * 0.38, 0.96, -0.02]).rotation.z = side * 0.25;
-      mesh(group, cylinder, '#a08a65', [0.05, 0.38, 0.05], [side * 0.17, 0.2, 0.06]);
-      mesh(group, sphere, '#a08a65', [0.12, 0.05, 0.2], [side * 0.17, 0.04, 0.13]);
-    }
-    mesh(head, cone, '#ddbb76', [0.12, 0.32, 0.12], [0, -0.05, 0.43]).rotation.x = Math.PI / 2;
-  }
-  if (body === 'turtle') {
-    mesh(group, sphere, accent, [0.66, 0.4, 0.83], [0, 0.6, -0.1]);
-    for (let j = 0; j < 5; j++) mesh(group, sphere, color, [0.16, 0.06, 0.2], [Math.sin(j * 2.4) * 0.4, 0.91, Math.cos(j * 2.4) * 0.45 - 0.1]);
-  }
-  if (body === 'fish') {
-    head.position.y = 0.62;
-    mesh(group, cone, accent, [0.6, 0.8, 0.1], [0, 0.55, -1]).rotation.x = Math.PI / 2;
-    for (const side of [-1, 1]) mesh(group, sphere, accent, [0.68, 0.1, 0.42], [side * 0.5, 0.5, -0.1]).rotation.z = side * -0.15;
-  }
-  if (body === 'seal' || body === 'otter') {
-    for (const side of [-1, 1]) mesh(group, sphere, accent, [0.55, 0.12, 0.25], [side * 0.55, 0.2, 0]);
-    mesh(group, sphere, color, [0.35, 0.17, 0.5], [0, 0.25, -0.85]);
-  }
-  if (body === 'longneck') {
-    mesh(group, cylinder, color, [0.25, 1.7, 0.25], [0, 1.7, 0.25]).rotation.x = -0.1;
-    mesh(group, cone, accent, [0.3, 1.6, 0.3], [0, 0.8, -1.1]).rotation.x = -Math.PI / 2;
-  }
-  if (rhino) {
-    torso.scale.set(0.6, 0.68, 0.97);
-    head.position.set(0, 0.98, 0.91);
-    mesh(head, sphere, color, [0.33, 0.23, 0.43], [0, -0.12, 0.23]);
-    mesh(head, cone, accent, [0.11, 0.68, 0.12], [0, 0.24, 0.58]).rotation.x = -0.35;
-    mesh(head, cone, accent, [0.08, 0.35, 0.075], [0, 0.25, 0.25]).rotation.x = -0.2;
-    for (const side of [-1, 1])
-      mesh(head, sphere, color, [0.09, 0.2, 0.1], [side * 0.23, 0.35, -0.1]).rotation.z = side * -0.28;
-  } else if (body === 'horned') {
-    for (const side of [-1, 1]) mesh(head, cone, accent, [0.1, 0.7, 0.1], [side * 0.23, 0.13, 0.48]).rotation.x = 0.5;
-    mesh(head, sphere, accent, [0.65, 0.65, 0.14], [0, 0.24, -0.2]);
-  }
-  if (body === 'frog') {
-    for (const side of [-1, 1]) mesh(head, sphere, accent, [0.18, 0.18, 0.16], [side * 0.25, 0.27, 0.1]);
-  }
-  if (mammoth) {
-    torso.scale.set(0.64, 0.7, 0.95);
-    mesh(group, sphere, color, [0.49, 0.39, 0.63], [0, 1.32, 0.34]);
-    mesh(head, sphere, color, [0.16, 0.48, 0.18], [0, -0.37, 0.52]).rotation.x = 0.2;
-    mesh(head, sphere, color, [0.105, 0.24, 0.105], [0, -0.74, 0.65]).rotation.x = -0.65;
-    for (const tusk of mammothTusks) mesh(head, tusk, '#f1e1c3', [1, 1, 1], [0, 0, 0]);
-  }
-  if (species.id === 'sailback') mesh(group, sphere, accent, [0.12, 0.8, 0.65], [0, 1.65, -0.1]);
-  if (species.id === 'spiral-nautilus') {
-    mesh(group, sphere, accent, [0.65, 0.65, 0.6], [0, 0.7, -0.25]);
-    mesh(group, torus, color, [0.42, 0.42, 0.42], [0.5, 0.8, -0.25]).rotation.y = Math.PI / 2;
-  }
-  if (species.rarity === 'legendary') {
-    const halo = mesh(group, torus, '#f3d9a1', [0.75, 0.75, 0.75], [0, 2.55, 0], true);
-    halo.rotation.x = Math.PI / 2;
-  }
-  if (animated) {
-    head.removeFromParent();
-    batchMeshes(head);
-  }
-  batchMeshes(group);
-  if (animated) group.add(head);
-  group.scale.setScalar(species.size);
-  return group;
-}
-
 interface AnimalView {
   id: string;
   object: THREE.Group;
@@ -196,6 +89,7 @@ interface AnimalView {
   activity: Activity;
   lift: number;
   yaw: number;
+  rig?: AnimalRig;
 }
 type Action = { kind: 'gather'; patch: ForagePatch; color: string } |
   { kind: 'feed' | 'refuse' | 'play'; animal: string; color: string };
@@ -222,7 +116,8 @@ export class World {
   private lastQuality = '';
   private sceneSignature = '';
   private patches: ForagePatch[] = [];
-  private produce?: THREE.InstancedMesh;
+  private patchesByFood = new Map<string, { mesh: THREE.InstancedMesh; patches: ForagePatch[] }>();
+  private produceModels = new Map<string, THREE.BufferGeometry>();
   private lastForageDay = 0;
   private portraits = new Map<string, string>();
   private approachId = '';
@@ -288,6 +183,7 @@ export class World {
           const materials = Array.isArray(object.material) ? object.material : [object.material];
           for (const mat of materials) if (mat.userData.disposable) mat.dispose();
           if (object instanceof THREE.InstancedMesh) object.dispose();
+          if (object instanceof THREE.SkinnedMesh) object.skeleton.dispose();
         }
       });
       group.remove(child);
@@ -390,14 +286,22 @@ export class World {
         mesh(this.root, sphere, ice ? '#c6d0cf' : '#a8aa91', [0.5 + hash(i), 0.35 + hash(i + 1) * 0.7, 0.65], [x, height(x, z) + 0.2, z]);
     }
     this.patches = foragePatches(state);
+    this.patchesByFood.clear();
     for (const { x, z, food } of this.patches) {
-      mesh(this.root, distantSphere, food === 'crystal' ? '#738c97' : underwater ? '#8d8b98' : '#627d56',
-        [0.62, 0.28, 0.55], [x, height(x, z) + 0.13, z]);
+      mesh(this.root, distantSphere, food === 'crystal' ? '#738c97' : underwater ? '#8d8b98' : '#787c60',
+        [0.49, 0.075, 0.43], [x, height(x, z) + 0.03, z]);
     }
-    this.produce = new THREE.InstancedMesh(distantSphere, material('#ffffff'), this.patches.length * 3);
-    this.root.add(this.produce);
+    for (const food of new Set(this.patches.map(patch => patch.food))) {
+      let model = this.produceModels.get(food);
+      if (!model) { model = buildForage(food); this.produceModels.set(food, model); }
+      const patches = this.patches.filter(patch => patch.food === food);
+      const group = new THREE.InstancedMesh(model, forageMaterial, patches.length);
+      group.frustumCulled = false;
+      group.name = `forage-${food}`;
+      this.patchesByFood.set(food, { mesh: group, patches });
+      this.root.add(group);
+    }
     this.refreshProduce(state);
-    this.produce.computeBoundingSphere();
     // Flower meadows are instanced so density does not multiply draw calls.
     for (const flowerColor of ice ? ['#8d8462', '#c7b582'] : ['#e7d5a5', '#d2a7b3', '#dcdcc5']) {
       const flower = new THREE.InstancedMesh(distantSphere, material(flowerColor), 100);
@@ -415,11 +319,12 @@ export class World {
       this.root.add(flower);
     }
     if (ice || ['coast', 'grove', 'meadow'].includes(state.area)) {
-      const waterGeo = new THREE.CircleGeometry(ice ? ICE_WATER.radius : state.area === 'coast' ? 21 : 4.8, 48);
+      const waterGeo = new THREE.CircleGeometry(ice ? ICE_WATER.radius : state.area === 'coast' ? COAST_WATER.radius : 4.8, 48);
       waterGeo.userData.disposable = true;
       const water = new THREE.Mesh(waterGeo, material(ice ? '#739da9' : '#86b4ac'));
       water.rotation.x = -Math.PI / 2;
-      water.position.set(ice ? ICE_WATER.x : state.area === 'coast' ? -18 : -12, ice ? ICE_WATER.height : 0.075, ice ? ICE_WATER.z : state.area === 'coast' ? -8 : -7);
+      const waterSite = ice ? ICE_WATER : state.area === 'coast' ? COAST_WATER : { x: -12, z: -7, height: .075 };
+      water.position.set(waterSite.x, waterSite.height, waterSite.z);
       this.root.add(water);
       for (let i = 0; i < 3; i++) {
         const ripple = mesh(this.root, torus, '#c2d2b2', [1.1 + i * 0.5, 0.013, 1.1 + i * 0.5], [water.position.x + i, water.position.y + 0.025, water.position.z + i * 0.7]);
@@ -487,26 +392,21 @@ export class World {
   }
 
   refreshProduce(state: State) {
-    const produce = this.produce;
-    if (!produce) return;
     this.lastForageDay = state.day;
-    const dummy = new THREE.Object3D(), color = new THREE.Color();
-    for (const patch of this.patches) {
-      const available = state.forageDays[forageKey(state, patch)] !== state.day;
-      color.set(FOODS.find(f => f.id === patch.food)!.color);
-      const tall = patch.food === 'crystal' || patch.food === 'kelp';
-      for (let i = 0; i < 3; i++) {
-        const n = patch.id * 3 + i;
-        dummy.position.set(patch.x + Math.sin(i * 2.4) * 0.32, groundHeight(state, patch.x, patch.z) + 0.42, patch.z + Math.cos(i * 2.4) * 0.32);
-        dummy.rotation.z = tall ? (i - 1) * -0.32 : 0;
-        dummy.scale.set(0.19, tall ? 0.35 : 0.17, 0.19).multiplyScalar(available ? 1 : 0);
+    const dummy = new THREE.Object3D();
+    for (const { mesh, patches } of this.patchesByFood.values()) {
+      let visible = 0;
+      for (const patch of patches) {
+        if (state.forageDays[forageKey(state, patch)] === state.day) continue;
+        dummy.position.set(patch.x, groundHeight(state, patch.x, patch.z) + .04, patch.z);
+        dummy.rotation.y = patch.id * 1.58;
+        dummy.scale.setScalar(.92 + hash(patch.id) * .3);
         dummy.updateMatrix();
-        produce.setMatrixAt(n, dummy.matrix);
-        produce.setColorAt(n, color);
+        mesh.setMatrixAt(visible++, dummy.matrix);
       }
+      mesh.count = visible;
+      mesh.instanceMatrix.needsUpdate = true;
     }
-    produce.instanceMatrix.needsUpdate = true;
-    if (produce.instanceColor) produce.instanceColor.needsUpdate = true;
   }
 
   nearestPatch(state: State) {
@@ -531,35 +431,45 @@ export class World {
   }
 
   private faunaKey(state: State) {
-    return `${state.area === 'grove' ? JSON.stringify(state.grove) : ''}/${ANIMALS.filter(a => isUnlocked(state, a)).length}`;
+    const { rare, legendary } = wildlifeUnlocks(state);
+    return `${state.area === 'grove' ? JSON.stringify(state.grove) : ''}/${rare}/${legendary}`;
   }
 
   private rebuildAnimals(state: State) {
     this.clear(this.fauna);
     this.animals = [];
     this.sceneSignature = this.faunaKey(state);
-    let entries: { id: string; species: Species; baby?: boolean; egg?: boolean; expecting?: boolean; home?: Point; resident?: boolean }[];
-    if (state.area === 'grove' && state.grove.length) {
-      entries = state.grove.map(a => ({ id: a.id, species: ANIMALS.find(s => s.id === a.species)!, baby: a.stage === 'baby', egg: a.stage === 'egg', expecting: a.stage === 'expecting', resident: true }));
-      const legend = ANIMALS.find(a => a.id === 'celestial-stag')!;
-      if (state.era === 'future' && isUnlocked(state, legend) && !entries.some(a => a.species.id === legend.id)) entries.push({ id: legend.id, species: legend });
-    } else entries = ANIMALS.filter(a => a.area === state.area && a.era === state.era && isUnlocked(state, a)).map(species => ({ id: species.id, species }));
+    const residents = state.area === 'grove' ? state.grove : [];
+    const available = wildlifeUnlocks(state);
+    const wild = ANIMALS.filter(a => a.area === state.area && a.era === state.era &&
+      (a.rarity === 'common' || available[a.rarity]) && !residents.some(r => r.species === a.id));
+    const entries: { id: string; species: Species; baby?: boolean; egg?: boolean; expecting?: boolean; home?: Point; resident?: boolean }[] = [
+      ...residents.map(a => ({ id: a.id, species: ANIMALS.find(s => s.id === a.species)!, baby: a.stage === 'baby', egg: a.stage === 'egg', expecting: a.stage === 'expecting', resident: true })),
+      ...wild.map((species, i) => ({ id: species.id, species, home: residents.length ? { x: Math.sin(i * 1.9) * 13, z: -13 + Math.cos(i * 1.9) * 4 } : undefined })),
+    ];
     if (isIceAge(state)) {
       const mammoth = entries.find(entry => entry.id === 'woolly-mammoth')!;
       mammoth.home = { x: -2, z: 0.5 };
-      entries.push({ ...mammoth, id: 'woolly-mammoth-2', home: { x: -5.5, z: -2 } },
-        { ...mammoth, id: 'woolly-mammoth-3', home: { x: 2.3, z: -2.5 } });
+      entries.push({ ...mammoth, id: 'woolly-mammoth-2', home: { x: -11, z: -2.8 } },
+        { ...mammoth, id: 'woolly-mammoth-3', home: { x: 6.2, z: -4.8 } });
       const lynx = entries.find(entry => entry.id === 'sabre-lynx');
       if (lynx) lynx.home = { x: 15, z: -8 };
       const rhino = entries.find(entry => entry.id === 'woolly-rhino')!;
       rhino.home = { x: 7, z: 0 };
+      const homes: Record<string, Point> = { 'cave-bear': { x: 15, z: -13 }, 'steppe-bison': { x: -17, z: 3 }, 'giant-deer': { x: 8, z: -17 } };
+      for (const entry of entries) if (homes[entry.id]) entry.home = homes[entry.id];
     }
     entries.forEach((entry, i) => {
       const object = entry.egg || entry.expecting ? new THREE.Group() : buildAnimal(entry.species, true);
       if (entry.egg || entry.expecting) mesh(object, smooth, entry.egg ? '#e5d9bb' : '#a9b88c', [0.32, entry.egg ? 0.46 : 0.18, 0.32], [0, entry.egg ? 0.46 : 0.18, 0]);
       if (entry.baby) object.scale.multiplyScalar(0.5);
-      const positions = [[-4, 1], [1, -3], [6, 0], [-7, -4], [6, 6], [-6, 7]];
-      let [x, z] = i < 6 ? positions[i] : [Math.cos(i * 2.4) * 10, Math.sin(i * 2.4) * 9];
+      let [x, z] = animalHomes[i] ?? [Math.cos(i * 2.4) * 11.5, Math.sin(i * 2.4) * 10.5];
+      if (state.area === 'coast') {
+        if (entry.species.id === 'harbor-porpoise') [x, z] = [-13, -6];
+        else if (coastalSwimmer(entry.species)) [x, z] = [-8 - i % 3 * 2.4, -3 + i * 1.35];
+        else if (entry.species.habit === 'wade' || entry.species.habit === 'scuttle') [x, z] = [2, -8 + i * 1.5];
+        else if (entry.species.habit === 'bask') [x, z] = [7, -8 + i * 2.4];
+      }
       const nest = state.area === 'grove' && (entry.egg || entry.baby || entry.expecting) ? state.decorations.find(d => d.id === 'nest') : null;
       if (nest) {
         x = (nest.x - 2) * 2.5 + Math.sin(i * 2.4) * 0.35;
@@ -567,10 +477,10 @@ export class World {
       }
       const home = entry.home ?? { x, z };
       const yaw = Math.sin(i * 2.4) * 0.8;
-      object.position.set(home.x, groundHeight(state, home.x, home.z), home.z);
+      object.position.set(home.x, animalGround(state, entry.species, home.x, home.z, 0), home.z);
       object.rotation.y = yaw;
       this.fauna.add(object);
-      this.animals.push({ id: entry.id, object, species: entry.species, home, position: { ...home }, phase: i * 1.7, yaw, lift: 0,
+      this.animals.push({ id: entry.id, object, species: entry.species, home, position: { ...home }, phase: i * 1.7, yaw, lift: 0, rig: object.userData.rig,
         resident: !!entry.resident, anchored: !!(entry.egg || entry.expecting || (entry.baby && nest)), activity: 'resting' });
     });
   }
@@ -608,7 +518,7 @@ export class World {
     const animal = buildAnimal(species);
     const bounds = new THREE.Box3().setFromObject(animal).getBoundingSphere(new THREE.Sphere());
     const camera = new THREE.PerspectiveCamera(33, width / height, 0.1, 80);
-    camera.position.copy(bounds.center).add(new THREE.Vector3(0.55, 0.16, 0.82).multiplyScalar(bounds.radius * 3.2));
+    camera.position.copy(bounds.center).add(new THREE.Vector3(0.78, 0.32, 0.54).multiplyScalar(bounds.radius * 3.2));
     camera.lookAt(bounds.center);
     const key = new THREE.DirectionalLight('#fff1db', 2.8);
     key.position.set(-3, 7, 6);
@@ -676,7 +586,7 @@ export class World {
     const reduced = state.settings.reducedMotion;
     const moving = oldX !== state.player.x || oldZ !== state.player.z;
     const playerGround = groundHeight(state, state.player.x, state.player.z);
-    const float = state.swimming ? (state.area === 'underwater' ? playerGround + 0.3 : isIceAge(state) ? ICE_WATER.height : 0.075) : playerGround;
+    const float = state.swimming ? (state.area === 'underwater' ? playerGround + 0.3 : isIceAge(state) ? ICE_WATER.height : COAST_WATER.height) : playerGround;
     const action = this.action && this.clock - this.action.started < 1.35 ? this.action : undefined;
     const pulse = action && !reduced ? Math.sin((this.clock - action.started) / 1.35 * Math.PI) : 0;
     this.player.position.set(state.player.x, float + (reduced ? 0 : Math.sin(this.clock * (moving ? 8 : 2.8)) * 0.06 + pulse * (action?.kind === 'play' ? 0.5 : 0.16)), state.player.z);
@@ -715,7 +625,9 @@ export class World {
         animal.position.z = state.player.z;
         animal.object.position.copy(this.player.position);
         animal.object.position.y = float;
+        animal.object.rotation.x = animal.object.rotation.z = 0;
         animal.object.rotation.y = state.player.yaw;
+        if (animal.rig) poseAnimal(animal.rig, animal.species, 'traveling', this.clock + animal.phase, moving, reduced);
         this.player.position.y += animal.species.size * 1.2;
       } else {
         let walking = false;
@@ -726,13 +638,14 @@ export class World {
           const dx = intent.x - animal.position.x, dz = intent.z - animal.position.z;
           const distance = Math.hypot(dx, dz);
           walking = distance > 0.2;
-          animal.activity = walking && !['hiding', 'swimming', 'exploring'].includes(intent.activity) ? 'traveling' : intent.activity;
+          animal.activity = walking && ['grazing', 'drinking', 'resting', 'perching'].includes(intent.activity) &&
+            (animal.species.id === 'woolly-mammoth' || intent.activity !== 'grazing') ? 'traveling' : intent.activity;
           animal.lift += (intent.lift - animal.lift) * Math.min(1, dt * 2);
           if (walking) {
             const step = Math.min(distance, dt * intent.speed) / distance;
             animal.position.x += dx * step;
             animal.position.z += dz * step;
-            const angle = Math.atan2(dx, dz) - animal.yaw;
+            const angle = Math.atan2(dx, dz) - animal.yaw + (intent.activity === 'scuttling' ? Math.PI / 2 : 0);
             animal.yaw += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 5);
           } else if (animal.activity === 'drinking') {
             const angle = Math.atan2(ICE_WATER.x - animal.position.x, ICE_WATER.z - animal.position.z) - animal.yaw;
@@ -741,25 +654,23 @@ export class World {
         } else if (reacting) {
           animal.yaw = Math.atan2(state.player.x - animal.position.x, state.player.z - animal.position.z);
         }
-        const gait = this.clock * 7 + animal.phase;
-        const jump = reduced ? 0 : walking ? Math.abs(Math.sin(gait)) * 0.12 : Math.sin(gait * 0.3) * 0.026;
+        const reaction = reacting && action?.kind !== 'gather' ? action?.kind : undefined;
+        const pose = animal.rig ? poseAnimal(animal.rig, animal.species, animal.activity, this.clock + animal.phase,
+          walking, reduced, reaction, pulse) : undefined;
         const { x, z } = animal.position;
-        animal.object.position.set(x, groundHeight(state, x, z) + animal.lift + jump + (reacting && action?.kind === 'play' ? pulse * 0.54 : 0), z);
+        animal.object.position.set(x, animalGround(state, animal.species, x, z, animal.lift) + (pose?.lift ?? 0) + (reaction === 'play' ? pulse * 0.54 : 0), z);
+        animal.object.rotation.x = pose?.pitch ?? 0;
         animal.object.rotation.y = animal.yaw;
-        animal.object.rotation.z = reduced || !walking ? 0 : Math.sin(gait) * 0.045;
-        const head = animal.object.getObjectByName('head');
-        if (head) {
-          head.rotation.x = reduced ? 0 : reacting && action ? pulse * (action.kind === 'refuse' ? -0.4 : 0.34)
-            : animal.activity === 'drinking' || animal.activity === 'grazing' ? 0.36 + Math.sin(gait * 0.75) * 0.13 : Math.sin(gait * 0.26) * 0.055;
-          head.rotation.y = !reduced && reacting && action?.kind === 'refuse' ? Math.sin(gait * 2) * pulse * 0.35 : 0;
-        }
+        animal.object.rotation.z = pose?.roll ?? 0;
       }
     }
     this.selectionRing.visible = !!focus;
     if (focus) {
       const size = Math.max(0.65, focus.species.size * 0.76);
       this.selectionRing.scale.set(size, size, 0.045);
-      this.selectionRing.position.set(focus.position.x, groundHeight(state, focus.position.x, focus.position.z) + 0.08, focus.position.z);
+      const { x, z } = focus.position;
+      const surface = groundHeight(state, x, z);
+      this.selectionRing.position.set(x, (state.area === 'coast' ? Math.max(surface, COAST_WATER.height) : surface) + 0.08, z);
     }
     this.gameSpark.visible = firefly >= 0 && !!focus && this.inReach(state, focus);
     if (this.gameSpark.visible && focus) {

@@ -167,10 +167,19 @@ kbd{display:inline-flex;align-items:center;justify-content:center;border:1px sol
 .mini-game{text-align:center;border-top:1px solid var(--line);padding-top:17px}
 .mini-game h3{font-size:21px;margin:10px 0}
 .mini-game p:not(.eyebrow){font:9px system-ui,sans-serif;color:#919c7d}
-.animal-panel.playing .animal-portrait,.animal-panel.playing>.panel-description{display:none}
+.animal-panel.playing .animal-portrait,.animal-panel.playing>.panel-description,.animal-panel.playing .hearts,.animal-panel.playing .bond-caption{display:none}
 .game-tabs{display:flex;padding:3px;background:#e8edda;border-radius:5px;gap:4px;margin-bottom:17px}
 .game-tabs button{font:8px system-ui,sans-serif;flex:1;padding:8px;border-radius:4px;color:#8e997d}
 .game-tabs .chosen{background:#f8f6e9;color:#647d54}
+.mini-game .field-clue{font:italic 15px/1.4 Georgia,serif;margin:14px 0;color:#596f56}
+.mini-game .field-progress{margin:14px 0 0;color:#617450}
+.field-trail{display:flex;gap:5px;list-style:none;padding:0;margin:10px 0}
+.field-trail li{flex:1;padding:6px 3px;background:#e8edda;border-radius:4px;color:#596f56;font:10px system-ui,sans-serif}
+.field-trail li[aria-current]{outline:1px solid #789160;background:#dce6c8}
+.field-signals,.field-controls{display:flex;gap:6px;justify-content:center;margin:10px 0}
+.field-signals>span{flex:1;background:#eeeede;padding:8px 5px;font:8px system-ui,sans-serif;border:1px solid transparent;border-radius:4px;color:#696e58}
+.field-signals>span.chosen{background:#dce6c8;border-color:#7b9566}
+.field-signals b{display:block;margin-bottom:4px;font:19px Georgia,serif}
 .note-keys{display:flex;gap:10px;justify-content:center;margin:22px 0}
 .note{width:75px;border-radius:6px;padding:13px 10px;font:9px system-ui,sans-serif}
 .note span{font:26px Georgia;display:block;margin-bottom:8px}
@@ -213,6 +222,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;border:1px sol
 .area-illustration i{position:absolute;right:20px;top:13px;font:15px Georgia;color:#fff8db}
 .area-card strong{display:block;font-size:15px;font-weight:400;margin:13px 12px 7px}
 .area-card small{font:6px system-ui,sans-serif;letter-spacing:1px;display:block;margin:0 12px;color:#9ba187}
+.area-card .fossil-chapter{display:block;margin:0 12px 7px;color:#596f56;font:10px Georgia,serif}
 .area-card.chosen{border-color:#9eb58a}
 .footnote{font:8px/1.9 system-ui,sans-serif;color:#a1a48e;margin-top:17px;text-align:center}
 .stone-art{height:150px;background:radial-gradient(ellipse,#e1e7d3,transparent 65%);display:flex;align-items:center;justify-content:center;position:relative}

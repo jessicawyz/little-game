@@ -1,8 +1,10 @@
-export const BODY_PLANS = ['rabbit', 'fox', 'deer', 'bird', 'turtle', 'squirrel', 'bear', 'feline', 'otter', 'fish', 'seal', 'longneck', 'horned', 'frog'] as const;
+import { NEW_SPECIES, originalProfile, type LegacySpeciesId } from './fauna-catalog';
+
+export const BODY_PLANS = ['rabbit', 'fox', 'deer', 'bird', 'turtle', 'squirrel', 'bear', 'feline', 'otter', 'fish', 'seal', 'longneck', 'horned', 'frog', 'reptile', 'invertebrate'] as const;
 export type BodyPlan = typeof BODY_PLANS[number];
 export type EraId = 'past' | 'present' | 'future';
 export type Rarity = 'common' | 'rare' | 'legendary';
-export interface Species {
+export interface Species extends ReturnType<typeof originalProfile> {
   id: string;
   name: string;
   body: BodyPlan;
@@ -45,7 +47,7 @@ export const FOODS = [
   { id: 'crystal', name: 'Sugar quartz', color: '#b9c9e8', description: 'Edible mineral blooms from the ridge.' },
 ];
 
-type AnimalRow = [string, string, BodyPlan, string, EraId, string, string, string, Rarity?, number?];
+type AnimalRow = [LegacySpeciesId, string, BodyPlan, string, EraId, string, string, string, Rarity?, number?];
 const rows: AnimalRow[] = [
   ['moss-rabbit', 'Moss Rabbit', 'rabbit', 'meadow', 'present', '#c4b39b', '#ede1c7', 'clover'],
   ['ember-fox', 'Ember Fox', 'fox', 'meadow', 'present', '#cc885d', '#f0d7b4', 'berry'],
@@ -73,10 +75,10 @@ const rows: AnimalRow[] = [
   ['amber-horn', 'Amber Horn', 'horned', 'forest', 'past', '#a99d77', '#e4cea3', 'mushroom', 'common', 1.5],
   ['ancient-frog', 'Ancient Frog', 'frog', 'forest', 'past', '#839c85', '#cccca1', 'nectar'],
   ['woolly-mammoth', 'Woolly Mammoth', 'bear', 'mountains', 'past', '#a88e72', '#e0cfac', 'apple', 'common', 2],
-  ['sabre-lynx', 'Sabre Lynx', 'feline', 'mountains', 'past', '#bba783', '#e7d7b7', 'crystal', 'rare', 1.3],
-  ['sailback', 'Sailback', 'horned', 'coast', 'past', '#9eac8a', '#e2c29c', 'kelp', 'common', 1.6],
+  ['sabre-lynx', 'Scimitar Cat', 'feline', 'mountains', 'past', '#bba783', '#e7d7b7', 'crystal', 'rare', 1.3],
+  ['sailback', 'Placodus', 'horned', 'coast', 'past', '#9eac8a', '#e2c29c', 'kelp', 'common', 1.6],
   ['dawn-turtle', 'Dawn Turtle', 'turtle', 'coast', 'past', '#98a895', '#c3b087', 'kelp', 'common', 1.3],
-  ['spiral-nautilus', 'Spiral Nautilus', 'fish', 'underwater', 'past', '#bf9e91', '#ecd4b4', 'nectar'],
+  ['spiral-nautilus', 'Spiral Ammonite', 'fish', 'underwater', 'past', '#bf9e91', '#ecd4b4', 'nectar'],
   ['ancient-fin', 'Ancient Fin', 'fish', 'underwater', 'past', '#85a5a3', '#d8cf9f', 'kelp', 'common', 1.6],
   ['mossback', 'Mossback', 'turtle', 'grove', 'past', '#a4a885', '#d8cb9d', 'clover', 'common', 1.2],
   ['dawn-squirrel', 'Dawn Squirrel', 'squirrel', 'grove', 'past', '#af947b', '#dec7a4', 'seed'],
@@ -96,19 +98,15 @@ const rows: AnimalRow[] = [
   ['woolly-rhino', 'Woolly Rhinoceros', 'horned', 'mountains', 'past', '#7c6c61', '#c8af95', 'clover', 'common', 1.75],
 ];
 
-export const ANIMALS: Species[] = rows.map(([id, name, body, area, era, color, accent, favorite, rarity = 'common', size = 1], index) => ({
-  id, name, body, area, era, color, accent, favorite, rarity, size,
-  likes: [FOODS[(FOODS.findIndex(f => f.id === favorite) + 1) % FOODS.length].id],
-  egg: ['bird', 'turtle', 'fish', 'longneck', 'horned', 'frog'].includes(body),
-  rideable: ['deer', 'bear', 'longneck', 'horned', 'seal'].includes(body),
-  description: id === 'woolly-mammoth' ? 'An extinct Ice Age giant. Watch the herd follow the same trail to the water at dawn.'
-    : id === 'woolly-rhino' ? 'This extinct grazer likes the open steppe and keeps its own company rather than following the herd.' : [
-    'A gentle soul with a boundless curiosity for little things.',
-    'Often found following sunbeams through the quiet wild.',
-    'An unhurried wanderer with a soft spot for tasty treats.',
-    'Listen closely: a new friendship is rustling nearby.',
-  ][index % 4],
-}));
+export const ANIMALS: Species[] = [
+  ...rows.map(([id, name, body, area, era, color, accent, favorite, rarity = 'common', size = 1]) => ({
+    id, name, body, area, era, color, accent, favorite, rarity, size,
+    egg: !['woolly-rhino', 'ancient-fin', 'tide-guardian'].includes(id) && ['bird', 'turtle', 'fish', 'longneck', 'horned', 'frog'].includes(body),
+    rideable: ['deer', 'bear', 'longneck', 'horned', 'seal'].includes(body),
+    ...originalProfile(id),
+  })),
+  ...NEW_SPECIES,
+].map(animal => ({ ...animal, likes: [FOODS[(FOODS.findIndex(f => f.id === animal.favorite) + 1) % FOODS.length].id] }));
 
 export const REQUESTS = [
   { id: 'snack', title: 'A little pick-me-up', description: 'A few sweet bites would make today brighter.', quantity: 2, reward: 0.6 },
@@ -141,6 +139,8 @@ export function validateContent(animals: Species[] = ANIMALS): string[] {
     if (!AREAS.some(a => a.id === animal.area) || !ERAS.some(e => e.id === animal.era)) errors.push(`${animal.id}: invalid habitat`);
     if (!['common', 'rare', 'legendary'].includes(animal.rarity)) errors.push(`${animal.id}: invalid rarity`);
     if (!Number.isFinite(animal.size) || animal.size <= 0 || animal.size > 3) errors.push(`${animal.id}: invalid size`);
+    if (!animal.identity || !Array.isArray(animal.anatomy) || animal.anatomy.length !== 3 ||
+      animal.anatomy.some(n => !Number.isFinite(n) || n <= 0) || !Number.isFinite(animal.energy) || animal.energy <= 0) errors.push(`${animal.id}: invalid field profile`);
     if (!FOODS.some(f => f.id === animal.favorite) || !Array.isArray(animal.likes) || !animal.likes.length || animal.likes.some(id => !FOODS.some(f => f.id === id) || id === animal.favorite)) errors.push(`${animal.id}: invalid foods`);
     if (typeof animal.egg !== 'boolean' || typeof animal.rideable !== 'boolean') errors.push(`${animal.id}: invalid traits`);
     if (!/^#[a-f\d]{6}$/i.test(animal.color) || !/^#[a-f\d]{6}$/i.test(animal.accent)) errors.push(`${animal.id}: invalid palette`);
