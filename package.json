@@ -7,9 +7,11 @@
     "start": "vite --host 0.0.0.0",
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "npm run build -- --mode pages",
     "test": "vitest run",
     "check": "node scripts/check.mjs",
-    "check:browser": "xvfb-run -a playwright test"
+    "check:browser": "xvfb-run -a playwright test",
+    "check:pages": "npm run build:pages && node scripts/production-check.mjs && xvfb-run -a playwright test --config playwright.pages.config.ts"
   },
   "dependencies": {
     "three": "^0.180.0"

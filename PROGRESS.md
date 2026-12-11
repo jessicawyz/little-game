@@ -127,3 +127,30 @@ No known blocking gameplay or test failures remain. Environment and bundle-size
 limitations are recorded above. No manual user testing is required.
 
 Play with **`npm start`**.
+
+## GitHub Pages deployment
+
+- User approved GitHub Pages and public repository visibility. Repository was
+  confirmed public before any deployment writes.
+- Added a Pages-only Vite build mode using `/little-game/`, leaving local
+  development and ordinary production builds at `/`.
+- Added a main-push/manual-dispatch workflow: Node 22, locked dependencies,
+  systems/content tests, TypeScript, static production build, developer-hook
+  exclusion, official Pages artifact upload and OIDC deployment.
+- Extended `npm run check` with a headed production browser test at the actual
+  Pages prefix. Verifies all asset paths and responses, favicon, no hooks even
+  with `?test=1`, game entry, movement, forage, Wildex, exact saved-state restore,
+  Atlas travel and a reviewed screenshot.
+- Full regression suite passed: 14 systems tests, both original browser tests,
+  180.779-second soak with 139 moves, 35.14 FPS, production hook exclusion,
+  and the new Pages production test. One initial run competed with the
+  previously opened automated preview browser and failed FPS; closed that
+  preview and re-ran the unchanged complete suite successfully.
+- Deployment blocker: `POST /repos/jessicawyz/little-game/pages` with
+  `build_type=workflow` returned HTTP 403, "Resource not accessible by
+  integration". Repository administrator status does not grant this
+  integration Pages-administration permission. No credentials or permission
+  restrictions were bypassed.
+- Expected URL after successful setup: `https://jessicawyz.github.io/little-game/`.
+  This URL is not yet verified live. Workflow publication and final deployment
+  checks are still in progress.

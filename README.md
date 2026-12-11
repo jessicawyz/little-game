@@ -6,6 +6,13 @@ Kindred companions. No external models, textures, fonts or audio downloads.
 
 ## Play
 
+The GitHub Pages deployment target is
+[Wildtime online](https://jessicawyz.github.io/little-game/).
+Once deployment succeeds, no installation is needed: open the link in a desktop
+browser with WebGL 2 support.
+
+To run a local copy instead:
+
 ```sh
 npm start
 ```
@@ -48,3 +55,21 @@ details and screenshots are written under `test-results/`.
 Developer hooks exist only in development when explicitly opening `?test=1`.
 Ordinary play does not expose them; `npm run build` eliminates their module
 entirely. Production output is in `dist/`.
+
+## Public hosting
+
+`.github/workflows/deploy-pages.yml` builds and deploys the static game on each
+push to `main`, or when manually dispatched. In repository **Settings → Pages**,
+the source must be **GitHub Actions**. The build uses Node 22, installs the
+lockfile, runs systems/content tests, checks TypeScript, builds with
+`npm run build:pages`, and verifies that developer hooks are absent. Only `dist/`
+is uploaded; no development server is exposed.
+
+The Pages build uses `/little-game/` for all assets. Local development and
+ordinary builds still use `/`. `npm run check` also tests the Pages production
+build in headed Chromium: assets, entry, movement, forage, panels, save/reload,
+travel, and test-hook exclusion.
+
+Saves belong to the browser and site address. A localhost or preview save will
+not automatically appear on the public site; use Settings → Export trail and
+Import trail to move it. Deployments do not sync saves between devices.

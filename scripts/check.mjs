@@ -7,6 +7,7 @@ const commands = [
   ['Unit, content, 60-day simulation & balance', 'npm', ['test']],
   ['Bot, visual, 3-minute soak & 15-second headed WebGL performance', 'npm', ['run', 'check:browser']],
   ['Production hook exclusion', 'node', ['scripts/production-check.mjs']],
+  ['GitHub Pages production build and browser smoke test', 'npm', ['run', 'check:pages']],
 ];
 const results = [];
 for (const [name, command, args] of commands) {
