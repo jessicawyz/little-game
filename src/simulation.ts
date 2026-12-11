@@ -1,4 +1,6 @@
 import { ANIMALS, AREAS, DECORATIONS, ERAS, FOODS, REQUESTS, type EraId, type Species } from './content';
+import { ICE_LANDMARKS, regionInfo, regionLimit, type ForagePatch } from './habitats';
+import { ACTIVITY_LABELS, type Activity } from './wildlife';
 
 export const GROVE_CAP = 12;
 export const DAY_SECONDS = 360;
@@ -22,6 +24,8 @@ export interface State {
   forageDays: Record<string, number>;
   bonds: Record<string, Bond>;
   discovered: string[];
+  observations: Partial<Record<string, Activity[]>>;
+  landmarks: string[];
   visited: string[];
   erasVisited: EraId[];
   requests: DailyRequest[];
@@ -42,6 +46,8 @@ export interface TestHooks {
   readonly fps: number;
   fillGrove(): void;
   getRenderStats(): { calls: number; triangles: number; geometries: number; textures: number; animals: number };
+  getWildlife(): { id: string; x: number; z: number; activity: Activity; screen: { x: number; y: number } | null }[];
+  getFirefly(): { x: number; y: number } | null;
 }
 export interface Result { ok: boolean; message: string; }
 const result = (ok: boolean, message: string): Result => ({ ok, message });
@@ -62,11 +68,11 @@ export function generateRequests(day: number): DailyRequest[] {
 
 export function createState(): State {
   return {
-    version: 1, day: 1, hour: 9, area: 'meadow', era: 'present', weather: 'clear',
+    version: 1, day: 1, hour: 7.5, area: 'mountains', era: 'past', weather: 'clear',
     player: { x: 0, z: 5, yaw: Math.PI }, sneaking: false, swimming: false, riding: '',
     inventory: Object.fromEntries(FOODS.map(f => [f.id, 0])), forageDays: {},
     bonds: Object.fromEntries(ANIMALS.map(a => [a.id, { hearts: 0, fedDay: 0, playedDay: 0 }])),
-    discovered: [], visited: ['meadow'], erasVisited: ['present'], requests: generateRequests(1),
+    discovered: [], observations: {}, landmarks: [], visited: ['mountains'], erasVisited: ['past'], requests: generateRequests(1),
     grove: [], decorations: [], photos: [], gathering: false,
     settings: { sound: false, quality: 'Medium', reducedMotion: false, volume: 0.25 },
     stats: { foraged: 0, gamesPlayed: 0, requestsCompleted: 0, distance: 0 },
@@ -82,6 +88,28 @@ export function addHearts(state: State, id: string, amount: number) {
 export function discover(state: State, id: string) {
   getSpecies(id);
   if (!state.discovered.includes(id)) state.discovered.push(id);
+}
+
+export function recordObservation(state: State, id: string, activity: Activity): Result {
+  const species = getSpecies(id);
+  const notes = state.observations[id] ??= [];
+  if (notes.includes(activity)) return result(false, `${ACTIVITY_LABELS[activity]} is already in your Wildex.`);
+  discover(state, id);
+  notes.push(activity);
+  return result(true, `Wildex: ${species.name} · ${ACTIVITY_LABELS[activity]}.`);
+}
+
+export const forageKey = (state: State, patch: ForagePatch) => `${state.area}/${state.era}/patch-${patch.id}`;
+
+export function gather(state: State, patch: ForagePatch): Result {
+  const key = forageKey(state, patch);
+  if (state.forageDays[key] === state.day) return result(false, 'This patch needs a new dawn to regrow.');
+  const food = FOODS.find(f => f.id === patch.food);
+  if (!food) throw new Error(`Unknown resource: ${patch.food}`);
+  state.forageDays[key] = state.day;
+  state.inventory[food.id] = (state.inventory[food.id] ?? 0) + 2;
+  state.stats.foraged += 2;
+  return result(true, `Gathered 2 ${food.name.toLowerCase()}.`);
 }
 
 export function foodReaction(species: Species, food: string): 'favorite' | 'liked' | 'disliked' {
@@ -206,7 +234,7 @@ export function travel(state: State, area: string, era: string): Result {
   state.riding = '';
   if (!state.visited.includes(area)) state.visited.push(area);
   if (!state.erasVisited.includes(state.era)) state.erasVisited.push(state.era);
-  return result(true, `${AREAS.find(a => a.id === area)!.name} · ${ERAS.find(e => e.id === era)!.name}`);
+  return result(true, `${regionInfo(state).name} · ${ERAS.find(e => e.id === era)!.name}`);
 }
 
 export function simulateDay(state: State) {
@@ -238,16 +266,25 @@ export function loadGame(raw: string): State {
   const stringArray = (values: unknown, valid: (id: unknown) => boolean): values is string[] => Array.isArray(values) && values.every(valid) && unique(values);
   const era = (id: unknown) => ERAS.some(e => e.id === id);
   const area = (id: unknown) => AREAS.some(a => a.id === id);
+  const limit = regionLimit(s) + 3;
   if (s.version !== 1 || !Number.isInteger(s.day) || !finite(s.day, 1) || !finite(s.hour, 0, 24) || s.hour === 24 || !area(s.area) || !era(s.era) ||
-      !['clear', 'rain', 'mist', 'snow'].includes(s.weather) || !s.player || !finite(s.player.x, -29, 29) || !finite(s.player.z, -29, 29) || !finite(s.player.yaw, -1000, 1000) ||
+      !['clear', 'rain', 'mist', 'snow'].includes(s.weather) || !s.player || !finite(s.player.x, -limit, limit) || !finite(s.player.z, -limit, limit) || !finite(s.player.yaw, -1000, 1000) ||
       typeof s.sneaking !== 'boolean' || typeof s.swimming !== 'boolean' || (s.riding !== '' && !species(s.riding)) || typeof s.gathering !== 'boolean') throw new Error('Invalid world state in save');
   if (!s.inventory || typeof s.inventory !== 'object' || Object.entries(s.inventory).some(([id, n]) => !FOODS.some(f => f.id === id) || !Number.isInteger(n) || !finite(n))) throw new Error('Invalid inventory in save');
-  if (!s.forageDays || typeof s.forageDays !== 'object' || Object.entries(s.forageDays).some(([key, day]) => !/^(meadow|forest|mountains|coast|underwater|grove)\/(past|present|future)\/-?\d+,-?\d+$/.test(key) || !Number.isInteger(day) || !finite(day, 1, s.day))) throw new Error('Invalid forage patches in save');
+  if (!s.forageDays || typeof s.forageDays !== 'object' || Object.entries(s.forageDays).some(([key, day]) => !/^(meadow|forest|mountains|coast|underwater|grove)\/(past|present|future)\/(?:-?\d+,-?\d+|patch-\d+)$/.test(key) || !Number.isInteger(day) || !finite(day, 1, s.day))) throw new Error('Invalid forage patches in save');
+  if (s.observations === undefined && s.landmarks === undefined && s.bonds && typeof s.bonds === 'object' && !Object.hasOwn(s.bonds, 'woolly-rhino'))
+    s.bonds['woolly-rhino'] = { hearts: 0, fedDay: 0, playedDay: 0 };
   if (!s.bonds || Object.keys(s.bonds).length !== ANIMALS.length || ANIMALS.some(a => {
     const b = s.bonds[a.id];
     return !b || !finite(b.hearts, 0, 10) || !Number.isInteger(b.fedDay) || !finite(b.fedDay, 0, s.day) || !Number.isInteger(b.playedDay) || !finite(b.playedDay, 0, s.day);
   })) throw new Error('Invalid friendships in save');
   if (!stringArray(s.discovered, species) || !stringArray(s.visited, area) || !stringArray(s.erasVisited, era)) throw new Error('Invalid discoveries in save');
+  if (s.observations === undefined) s.observations = {};
+  if (s.landmarks === undefined) s.landmarks = [];
+  if (!s.observations || typeof s.observations !== 'object' || Array.isArray(s.observations) ||
+      Object.entries(s.observations).some(([id, notes]) => !s.discovered.includes(id) ||
+        !stringArray(notes, a => typeof a === 'string' && Object.hasOwn(ACTIVITY_LABELS, a))) ||
+      !stringArray(s.landmarks, id => ICE_LANDMARKS.some(l => l.id === id))) throw new Error('Invalid field notes in save');
   if (!Array.isArray(s.requests) || s.requests.length !== REQUESTS.length || !unique(s.requests.map(r => r.id)) || s.requests.some(r =>
     !r || !generateRequests(s.day).some(expected => expected.id === r.id && expected.food === r.food && expected.species === r.species && expected.quantity === r.quantity && expected.reward === r.reward && expected.title === r.title && expected.description === r.description) || typeof r.completed !== 'boolean')) throw new Error('Invalid requests in save');
   if (!Array.isArray(s.grove) || s.grove.length > GROVE_CAP || !unique(s.grove.map(a => a.id)) || s.grove.some(a => !a || typeof a.id !== 'string' || !species(a.species) || !['egg', 'expecting', 'baby', 'adult'].includes(a.stage) || !finite(a.bornDay, 1) || !finite(a.readyDay, 1) || !Number.isInteger(a.generation) || !finite(a.generation))) throw new Error('Invalid Grove in save');

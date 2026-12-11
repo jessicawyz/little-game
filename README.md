@@ -1,8 +1,9 @@
 # Wildtime
 
-A gentle, fully procedural 3D wildlife adventure. Become a curious little wisp,
-befriend 46 species across six areas and three eras, and grow a sanctuary of
-Kindred companions. No external models, textures, fonts or audio downloads.
+A free, fully procedural 3D wildlife adventure. Begin as a curious little wisp in
+Mammoth Valley, follow an Ice Age herd, and befriend 47 species across six areas
+and three eras. Grow a sanctuary of Kindred companions at your own pace. No
+account, paid AI service, or external models, textures, fonts or audio downloads.
 
 ## Play
 
@@ -20,11 +21,23 @@ Open the address printed by Vite. On a fresh checkout, run `npm ci` first.
 The server binds to all interfaces so remote development ports can be forwarded.
 
 WASD / arrows move, Shift sneaks, and dragging orbits the camera. Click an animal
-or a nearby-soul card to approach. F gathers treats, E greets the nearest soul,
-1 opens the Wildex, 2 the Request Journal, 3 the Atlas, 4 / T the Time Stone,
-5 decorates the Grove, P opens photo mode, and Escape closes a panel.
+in the scene or in Nearby Wonders to see its portrait and approach it. Click
+another animal to switch cards without closing the first. Move manually to
+stop approaching. F gathers from nearby ripe patches, and E inspects the
+nearest landmark or greets an animal. 1 opens the Wildex, 2 the Request Journal,
+3 the Atlas, 4 / T the Time Stone, 5 decorates the Grove, P opens photo mode,
+and Escape closes a panel.
 
-Treats, games and daily requests build friendship. At seven hearts, larger
+Follow mammoth footprints to Meltwater Pool, spot a woolly rhinoceros on the
+steppe, or take a side trail to Frost Hollow or Tundra Overlook. Inspected
+landmarks appear in the Atlas. Animals move and change routines with the light
+and weather even while a card is open.
+Use **Record behavior** at close range to add a Wildex note without feeding or
+playing. The Ice Age opening only applies to new trails; existing saves retain
+their location and progress.
+
+Treats, games and daily requests build friendship. In Firefly Chase, click the
+sparks in the world or use the card controls. At seven hearts, larger
 companions let you ride; at ten, they are Kindred and can settle in the Grove.
 Two settled companions and a mossy nest make room for a family. Eggs and new
 little ones arrive after two dawns, then grow for three. Settings includes rest

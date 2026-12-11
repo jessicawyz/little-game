@@ -1,7 +1,8 @@
 import { ANIMALS, AREAS, ERAS, FOODS } from './content';
 import { addHearts, advanceTime, GROVE_CAP, inviteToGrove, type State, type TestHooks } from './simulation';
 
-export function installTestHooks(getState: () => State, refresh: () => void, teleport: (area: string, era: string) => void, getFPS: () => number, getRenderStats: TestHooks['getRenderStats']) {
+export function installTestHooks(getState: () => State, refresh: () => void, teleport: (area: string, era: string) => void, getFPS: () => number,
+  scene: Pick<TestHooks, 'getRenderStats' | 'getWildlife' | 'getFirefly'>) {
   const hooks: TestHooks = {
     teleport,
     giveItem(id, quantity) {
@@ -27,7 +28,7 @@ export function installTestHooks(getState: () => State, refresh: () => void, tel
     },
     getState: () => structuredClone(getState()),
     get fps() { return getFPS(); },
-    getRenderStats,
+    ...scene,
     fillGrove() {
       const state = getState();
       state.visited = AREAS.map(a => a.id);

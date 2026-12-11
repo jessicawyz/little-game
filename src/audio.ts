@@ -46,4 +46,22 @@ export class WildAudio {
       osc.onended = () => { osc.disconnect(); gain.disconnect(); };
     }
   }
+
+  call(bird: boolean) {
+    if (!this.context || !this.gain || !this.enabled) return;
+    const context = this.context, start = context.currentTime;
+    const osc = context.createOscillator(), gain = context.createGain();
+    const duration = bird ? 0.35 : 0.8;
+    osc.type = bird ? 'sine' : 'triangle';
+    osc.frequency.setValueAtTime(bird ? 850 : 105, start);
+    osc.frequency.exponentialRampToValueAtTime(bird ? 1450 : 170, start + duration * 0.4);
+    osc.frequency.exponentialRampToValueAtTime(bird ? 900 : 70, start + duration);
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(bird ? 0.09 : 0.16, start + 0.1);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+    osc.connect(gain).connect(this.gain);
+    osc.start(start);
+    osc.stop(start + duration);
+    osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+  }
 }

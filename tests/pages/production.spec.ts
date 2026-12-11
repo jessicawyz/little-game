@@ -11,7 +11,7 @@ test('Pages production build loads every asset and supports a saved adventure wi
   page.on('response', response => { if (response.status() >= 400) failures.push(`${response.status()} ${response.url()}`); });
   await page.goto('./?test=1');
   await page.getByRole('button', { name: 'Begin wandering', exact: true }).click();
-  await expect(page.getByTestId('area-name')).toHaveText('Dewdrop Meadow');
+  await expect(page.getByTestId('area-name')).toHaveText('Mammoth Valley');
   await expect(page.locator('#world')).toBeVisible();
   expect(await page.evaluate(() => '__wildtime' in window)).toBe(false);
   const assets = await page.locator('script[src], link[rel="stylesheet"], link[rel="icon"]').evaluateAll(elements =>
@@ -50,7 +50,7 @@ test('Pages production build loads every asset and supports a saved adventure wi
   await page.getByRole('button', { name: 'Atlas', exact: true }).click();
   await page.getByTestId('travel-coast').click();
   await expect(page.getByTestId('area-name')).toHaveText('Opal Tide');
-  await expect(page.getByRole('button', { name: 'Meet Opal Seal', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Meet Sailback', exact: true })).toBeVisible();
   mkdirSync('test-results/screenshots', { recursive: true });
   const image = PNG.sync.read(await page.screenshot({ path: 'test-results/screenshots/pages-production.png' }));
   const colors = new Set<number>();

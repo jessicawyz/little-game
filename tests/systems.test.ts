@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ANIMALS, AREAS, BODY_PLANS, ERAS, FOODS, REQUESTS, validateContent } from '../src/content';
 import { buildAnimal } from '../src/world';
 import { Box3, Mesh, Vector3 } from 'three';
+import { foragePatches, ICE_HOLLOW, ICE_SHORE } from '../src/habitats';
+import { wildlifeIntent } from '../src/wildlife';
 import {
-  addHearts, advanceTime, canBreed, completeRequest, createState, decorate,
+  addHearts, advanceTime, canBreed, completeRequest, createState, decorate, gather, recordObservation,
   discover, feed, foodReaction, generateRequests, growBabies, hatchEgg,
   inviteToGrove, isUnlocked, loadGame, play, saveGame, simulateDay,
   startFamily, season, type State, GROVE_CAP,
@@ -180,6 +182,45 @@ describe('unlock rules and persistence', () => {
       expect(() => loadGame(value)).toThrow();
     }
     expect(() => advanceTime(state, -1)).toThrow();
+  });
+  it('preserves older trails and saves new observations and valley positions beyond the old boundary', () => {
+    const state = createState();
+    state.era = 'present';
+    state.area = 'meadow';
+    state.player.x = 23;
+    state.forageDays['meadow/present/4,1'] = state.day;
+    const { observations, landmarks, bonds: { 'woolly-rhino': _newSpecies, ...bonds }, ...legacy } = state;
+    expect(loadGame(JSON.stringify({ ...legacy, bonds }))).toEqual(state);
+    state.era = 'past';
+    state.area = 'mountains';
+    state.player.x = 39;
+    expect(recordObservation(state, 'woolly-mammoth', 'drinking').ok).toBe(true);
+    expect(recordObservation(state, 'woolly-mammoth', 'drinking').ok).toBe(false);
+    expect(loadGame(saveGame(state))).toEqual(state);
+    expect(() => loadGame(JSON.stringify({ ...state, observations: { 'woolly-mammoth': ['flying'] } }))).toThrow('Invalid field notes');
+  });
+});
+
+describe('wildlife habitats', () => {
+  it('leads the herd to water at dawn and to shelter in wet weather, while sneaking reassures shy wildlife', () => {
+    const state = createState(), mammoth = ANIMALS.find(a => a.id === 'woolly-mammoth')!;
+    const home = { x: -2, z: 0 };
+    expect(wildlifeIntent(mammoth, home, home, 0, state, false, 0)).toMatchObject({ ...ICE_SHORE, activity: 'drinking' });
+    expect(wildlifeIntent(mammoth, home, home, 0, { ...state, weather: 'snow' }, false, 0)).toMatchObject({ ...ICE_HOLLOW, activity: 'resting' });
+    expect(wildlifeIntent(mammoth, home, home, 0, { ...state, hour: 12 }, false, 0)).toMatchObject({ ...home, activity: 'grazing' });
+    const rabbit = ANIMALS[0], close = { ...state, player: { ...state.player, x: 0, z: 0 } };
+    expect(wildlifeIntent(rabbit, home, home, 0, close, false, 0).activity).toBe('hiding');
+    expect(wildlifeIntent(rabbit, home, home, 0, { ...close, sneaking: true }, false, 0).activity).toBe('grazing');
+  });
+  it('gathers only the patch resource and regrows it at dawn', () => {
+    const state = createState(), [patch, next] = foragePatches(state);
+    expect(gather(state, patch).ok).toBe(true);
+    expect(gather(state, patch).ok).toBe(false);
+    expect(state.inventory[patch.food]).toBe(2);
+    expect(state.inventory[next.food]).toBe(0);
+    advanceTime(state, 24);
+    expect(gather(state, patch).ok).toBe(true);
+    expect(loadGame(saveGame(state)).inventory[patch.food]).toBe(4);
   });
 });
 

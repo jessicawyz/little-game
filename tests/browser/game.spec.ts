@@ -43,7 +43,7 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
   await page.waitForFunction(() => !!window.__wildtime);
   await screenshot(page, '00-title');
   await page.getByRole('button', { name: 'Begin wandering', exact: true }).click();
-  await expect(page.getByTestId('area-name')).toHaveText('Dewdrop Meadow');
+  await expect(page.getByTestId('area-name')).toHaveText('Mammoth Valley');
   const origin = (await state(page)).player;
   await page.keyboard.down('w');
   await page.waitForTimeout(700);
@@ -59,6 +59,7 @@ test('complete M1–M5, every area/era/UI, 3-minute soak, and headed WebGL perfo
   const sneaked = (await state(page)).player;
   expect(Math.hypot(sneaked.x - moved.x, sneaked.z - moved.z)).toBeLessThan(2);
   expect(Math.hypot(sneaked.x - moved.x, sneaked.z - moved.z)).toBeGreaterThan(0.1);
+  await page.evaluate(() => window.__wildtime!.teleport('meadow', 'present'));
   await page.keyboard.down('w');
   try {
     await page.waitForFunction(() => window.__wildtime!.getState().area === 'forest', undefined, { timeout: 15_000 });
@@ -294,4 +295,75 @@ test('normal play never exposes developer hooks', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('button', { name: /wandering/ })).toBeVisible();
   expect(await page.evaluate(() => '__wildtime' in window)).toBe(false);
+});
+
+test('switches cards directly from the scene and nearby list, with distinct rendered portraits', async ({ page }) => {
+  await page.goto('/?test=1');
+  await page.waitForFunction(() => !!window.__wildtime);
+  await page.getByRole('button', { name: 'Begin wandering', exact: true }).click();
+  await page.evaluate(() => window.__wildtime!.teleport('meadow', 'present'));
+  await page.getByRole('button', { name: 'Meet Moss Rabbit', exact: true }).click();
+  const rabbit = page.getByRole('img', { name: 'Portrait of Moss Rabbit' });
+  const image = PNG.sync.read(Buffer.from((await rabbit.getAttribute('src'))!.split(',')[1], 'base64'));
+  const colors = new Set<number>();
+  for (let i = 0; i < image.data.length; i += 4) colors.add(image.data.readUInt32BE(i));
+  expect(colors.size, 'portrait contains a rendered animal, not a blank color').toBeGreaterThan(50);
+  const rabbitSrc = await rabbit.getAttribute('src');
+  await page.getByRole('button', { name: 'Play together', exact: true }).click();
+  const firefly = await page.waitForFunction(() => {
+    const point = window.__wildtime!.getFirefly();
+    return point && document.elementFromPoint(point.x, point.y)?.id === 'world' && point;
+  });
+  const spark = await firefly.jsonValue();
+  if (!spark) throw new Error('Firefly is not clickable in the world');
+  await page.mouse.click(spark.x, spark.y);
+  await expect(page.getByTestId('play-target')).toHaveClass(/pos-1/);
+  const fox = await page.waitForFunction(() => {
+    const point = window.__wildtime!.getWildlife().find(a => a.id === 'ember-fox')?.screen;
+    return point && document.elementFromPoint(point.x, point.y)?.id === 'world' && point;
+  });
+  const point = await fox.jsonValue();
+  if (!point) throw new Error('Ember Fox is not clickable in the world');
+  await page.mouse.click(point.x, point.y);
+  const foxPortrait = page.getByRole('img', { name: 'Portrait of Ember Fox' });
+  await expect(foxPortrait).toBeVisible();
+  expect(await foxPortrait.getAttribute('src')).not.toBe(rabbitSrc);
+  await expect(page.getByTestId('play-target')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Meet Blue Finch', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Portrait of Blue Finch' })).toBeVisible();
+  await expect(page.getByRole('region', { name: /interaction$/ })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Play together', exact: true }).click();
+  await page.getByRole('button', { name: 'Echo song', exact: true }).click();
+  const melody = await page.getByTestId('echo-pattern').innerText();
+  await page.evaluate(() => window.__wildtime!.advanceTime({ days: 1 }));
+  await expect(page.getByTestId('echo-pattern')).toHaveText(melody);
+});
+
+test('follows the Ice Age tracks to a moving herd and records drinking without a friendship gate', async ({ page }) => {
+  await page.goto('/?test=1');
+  await page.waitForFunction(() => !!window.__wildtime);
+  await page.getByRole('button', { name: 'Begin wandering', exact: true }).click();
+  await expect(page.getByTestId('area-name')).toHaveText('Mammoth Valley');
+  const herd = () => page.evaluate(() => window.__wildtime!.getWildlife().filter(a => a.id.startsWith('woolly-mammoth')));
+  const before = await herd();
+  expect(before.length).toBe(3);
+  await expect(page.getByRole('button', { name: 'Meet Woolly Rhinoceros', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Fresh mammoth tracks/ }).click();
+  await expect(page.getByTestId('toast')).toContainText('Meltwater Pool');
+  await page.keyboard.down('a');
+  try { await page.waitForFunction(() => window.__wildtime!.getState().player.x < -5); }
+  finally { await page.keyboard.up('a'); }
+  await page.keyboard.down('w');
+  try { await page.waitForFunction(() => window.__wildtime!.getState().player.z < -10); }
+  finally { await page.keyboard.up('w'); }
+  await page.getByRole('button', { name: /Meltwater Pool/ }).click();
+  await expect.poll(async () => (await herd())[0].z).toBeLessThan(before[0].z - 7);
+  await page.getByRole('button', { name: 'Meet Woolly Mammoth', exact: true }).click();
+  await expect(page.getByTestId('animal-activity')).toHaveText('Drinking');
+  await page.getByRole('button', { name: 'Record behavior', exact: true }).click();
+  expect((await state(page)).bonds['woolly-mammoth'].hearts).toBe(0);
+  await screenshot(page, '17-mammoth-valley');
+  await page.getByRole('button', { name: 'Wildex', exact: true }).click();
+  await expect(page.getByText('Observed: Drinking')).toBeVisible();
+  expect((await state(page)).landmarks).toEqual(['mammoth-tracks', 'meltwater-pool']);
 });

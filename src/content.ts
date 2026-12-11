@@ -93,6 +93,7 @@ const rows: AnimalRow[] = [
   ['celestial-stag', 'Celestial Stag', 'deer', 'grove', 'future', '#c9c4e3', '#f5dcad', 'crystal', 'legendary', 1.8],
   ['aurora-phoenix', 'Aurora Phoenix', 'bird', 'mountains', 'future', '#d1b3c2', '#f0d295', 'nectar', 'legendary', 1.7],
   ['tide-guardian', 'Tide Guardian', 'longneck', 'underwater', 'past', '#91b7b0', '#e4dcaf', 'kelp', 'legendary', 1.7],
+  ['woolly-rhino', 'Woolly Rhinoceros', 'horned', 'mountains', 'past', '#7c6c61', '#c8af95', 'clover', 'common', 1.75],
 ];
 
 export const ANIMALS: Species[] = rows.map(([id, name, body, area, era, color, accent, favorite, rarity = 'common', size = 1], index) => ({
@@ -100,7 +101,8 @@ export const ANIMALS: Species[] = rows.map(([id, name, body, area, era, color, a
   likes: [FOODS[(FOODS.findIndex(f => f.id === favorite) + 1) % FOODS.length].id],
   egg: ['bird', 'turtle', 'fish', 'longneck', 'horned', 'frog'].includes(body),
   rideable: ['deer', 'bear', 'longneck', 'horned', 'seal'].includes(body),
-  description: [
+  description: id === 'woolly-mammoth' ? 'An extinct Ice Age giant. Watch the herd follow the same trail to the water at dawn.'
+    : id === 'woolly-rhino' ? 'This extinct grazer likes the open steppe and keeps its own company rather than following the herd.' : [
     'A gentle soul with a boundless curiosity for little things.',
     'Often found following sunbeams through the quiet wild.',
     'An unhurried wanderer with a soft spot for tasty treats.',
